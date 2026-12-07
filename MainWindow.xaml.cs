@@ -43,6 +43,16 @@ public partial class MainWindow : Window
     private static readonly double LabelGap = Math.Round(8 * Scale);
     private static readonly double BrandGap = Math.Round(14 * Scale);
     private static readonly int TitleChars = (int)Math.Round(16 / Math.Max(Scale, 0.5));
+
+    // The rail shows lights only; the panel adds the titles on hover. The window
+    // keeps the wider size at all times so opening does not have to move it.
+    /// <summary>Collapsed rail: just wide enough for one light, so nothing else shows.</summary>
+    private static readonly double RailWidth = Math.Round(DotSize + PadH * 2 + 16);
+    private static readonly double ExpandedWidth = Math.Round(360 * Scale);
+    private static readonly double RowGap = Math.Round(6 * Scale);
+    private static readonly double RightMargin = Math.Round(18 * Scale);
+    private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(160);
+    private static readonly double PanelWidth = Math.Round(ExpandedWidth - 24 * Scale);
     /// <summary>How long an already-opened row lingers grey before it leaves.</summary>
     private static readonly long AckHideMs = 10 * 60 * 1000;
 
@@ -76,6 +86,10 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, string> _lastStates = new();
     private readonly Dictionary<string, SolidColorBrush> _brushes = new();
     private long _nextSeen;
+    private bool _expanded;
+    /// <summary>Titles and icons: hidden while collapsed so the rail shows lights only.</summary>
+    private readonly List<UIElement> _reveal = new();
+    private DispatcherTimer? _collapseTimer;
     private bool _soundEnabled;
     private DateTime _lastSoundAt = DateTime.MinValue;
     private bool _updateCheckEnabled;
@@ -108,8 +122,16 @@ public partial class MainWindow : Window
 
         Shell.CornerRadius = new CornerRadius(Radius);
         Shell.Padding = new Thickness(PadH, PadV, PadH, PadV);
-        BrandBox.Margin = new Thickness(4, 0, BrandGap, 0);
         Hint.FontSize = FontMain;
+        Hint.Visibility = Visibility.Collapsed;
+
+        // The capsule rests as a narrow rail of lights and slides open to the
+        // left on hover, so the strip stays out of the way until asked.
+        Width = ExpandedWidth;
+        PanelHost.Width = PanelWidth;
+        Shell.Width = RailWidth;
+        MouseEnter += (_, _) => Expand();
+        MouseLeave += (_, _) => ScheduleCollapse();
 
 
         try
@@ -193,7 +215,7 @@ public partial class MainWindow : Window
         // action, so the handle has to be its own region. The cursor stays the
         // normal arrow on purpose: a move cursor here made the strip feel like a
         // window frame instead of a status bar.
-        BrandBox.MouseLeftButtonDown += (_, args) =>
+        GripBox.MouseLeftButtonDown += (_, args) =>
         {
             args.Handled = true;
             try { DragMove(); } catch { /* button released mid-drag */ }
@@ -1059,6 +1081,7 @@ public partial class MainWindow : Window
     private void Rebuild()
     {
         Lights.Children.Clear();
+        _reveal.Clear();
 
         var ordered = OrderedSessions();
 
@@ -1087,8 +1110,30 @@ public partial class MainWindow : Window
                 ? MakeSpinner(DotSize - 1, glyphColor)
                 : MakeDot(DotSize, Solid(glyphColor));
 
-            // The agent's own icon comes first: colour is taken by the state, so
-            // identity has to be carried by the mark, not by the light.
+            var title = string.IsNullOrWhiteSpace(session.Title)
+                ? (session.Id.Length > 8 ? "…" + session.Id[^6..] : session.Id)
+                : session.Title;
+
+            // Right-aligned row, so the order is title, then identity, then the
+            // light last: only the tail survives when the rail is collapsed, and
+            // the light is what has to stay visible.
+            var label = new TextBlock
+            {
+                Text = Truncate(title),
+                FontSize = FontMain,
+                FontWeight = FontWeights.Normal,
+                Foreground = Solid(acked ? "#FFB4BCC8" : "#FFD8DEE9"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, LabelGap, 0),
+            };
+            TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
+            TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
+            panel.Children.Add(label);
+            _reveal.Add(label);
+            label.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+
+            // Identity is carried by the agent's own icon, never by colour:
+            // colour belongs to the state.
             var icon = AgentIcon.For(session.Agent);
             if (icon is not null)
             {
@@ -1114,26 +1159,11 @@ public partial class MainWindow : Window
                 }
 
                 panel.Children.Add(frame);
+                _reveal.Add(frame);
+                frame.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
             }
 
-            var title = string.IsNullOrWhiteSpace(session.Title)
-                ? (session.Id.Length > 8 ? "…" + session.Id[^6..] : session.Id)
-                : session.Title;
-
-            var label = new TextBlock
-            {
-                Text = Truncate(title),
-                FontSize = FontMain,
-                FontWeight = FontWeights.Normal,
-                Foreground = Solid(acked ? "#FFB4BCC8" : "#FFD8DEE9"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(LabelGap, 0, 0, 0),
-            };
-            TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
-            TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
-
             panel.Children.Add(mark);
-            panel.Children.Add(label);
             panel.ToolTip = $"{title}\n{session.State}";
             panel.MouseLeftButtonDown += (_, args) =>
             {
@@ -1257,6 +1287,61 @@ public partial class MainWindow : Window
         Rebuild();
     }
 
+    /// <summary>
+    /// Opens the panel the titles live in. The capsule is right-aligned inside a
+    /// window that is always wide, so growing its width slides the panel out to
+    /// the left instead of moving the lights off the screen edge.
+    /// </summary>
+    private void Expand()
+    {
+        _collapseTimer?.Stop();
+        if (_expanded) return;
+        _expanded = true;
+        foreach (var element in _reveal) element.Visibility = Visibility.Visible;
+        // The hint only speaks when there is nothing to show.
+        Hint.Visibility = Lights.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SlideShell(PanelWidth);
+    }
+
+    /// <summary>Collapses shortly after the pointer leaves, so a short overshoot is free.</summary>
+    private void ScheduleCollapse()
+    {
+        _collapseTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        _collapseTimer.Stop();
+        _collapseTimer.Tick -= OnCollapseTick;
+        _collapseTimer.Tick += OnCollapseTick;
+        _collapseTimer.Start();
+    }
+
+    private void OnCollapseTick(object? sender, EventArgs e)
+    {
+        _collapseTimer?.Stop();
+        if (IsMouseOver) return;
+        _expanded = false;
+        SlideShell(RailWidth);
+    }
+
+    private void SlideShell(double width)
+    {
+        var animation = new DoubleAnimation(width, Slide)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop,
+        };
+        // FillBehavior.Stop clears the animation, so commit the value as it ends.
+        animation.Completed += (_, _) =>
+        {
+            Shell.Width = width;
+            // Collapse the contents once the slide is over, so the text does not
+            // vanish while the panel is still moving.
+            if (!_expanded)
+            {
+                foreach (var element in _reveal) element.Visibility = Visibility.Collapsed;
+            }
+        };
+        Shell.BeginAnimation(WidthProperty, animation);
+    }
+
     private void Place()
     {
         // Once the human positioned the strip, centering must never move it again
@@ -1269,14 +1354,19 @@ public partial class MainWindow : Window
 
         UpdateLayout();
         var area = SystemParameters.WorkArea;
-        var width = ActualWidth;
-        if (width <= 0) return;
-        var left = Math.Round(area.Left + (area.Width - width) / 2);
-        left = Math.Min(Math.Max(left, area.Left), area.Right - width);
-        if (!double.IsNaN(_lastLeft) && Math.Abs(_lastLeft - left) < 1) return;
-        _lastLeft = left;
+        var width = ActualWidth > 0 ? ActualWidth : ExpandedWidth;
+
+        // Anchored to the right edge and centred vertically: a rail of lights on
+        // the edge of the screen is out of the way, which is the point.
+        var left = Math.Round(area.Right - width - RightMargin);
+        left = Math.Min(Math.Max(left, area.Left), Math.Max(area.Left, area.Right - width));
+
+        var height = ActualHeight > 0 ? ActualHeight : 0;
+        var top = Math.Round(area.Top + Math.Max(0, (area.Height - height) / 2));
+
+        if (Math.Abs(left - Left) < 1 && Math.Abs(top - Top) < 1) return;
         Left = left;
-        Top = area.Top + 8;
+        Top = top;
     }
 
     /// <summary>Keep a hand-placed strip on screen when its width changes.</summary>
@@ -1804,6 +1894,17 @@ public partial class MainWindow : Window
             });
         }
 
+        if (method == "GET" && path == "/layout")
+        {
+            UpdateLayout();
+            var row = Lights.Children.Count > 0 && Lights.Children[0] is FrameworkElement first
+                ? $"{first.ActualWidth:0.#}"
+                : "none";
+            return $"{{\"window\":{ActualWidth:0.#},\"shell\":{Shell.ActualWidth:0.#},\"shellWidth\":{Shell.Width:0.#}," +
+                   $"\"padding\":{Shell.Padding.Left:0.#},\"panelHost\":{PanelHost.ActualWidth:0.#}," +
+                   $"\"lights\":{Lights.ActualWidth:0.#},\"row\":{row},\"expanded\":{(_expanded ? "true" : "false")}," +
+                   $"\"rail\":{RailWidth:0.#},\"panel\":{PanelWidth:0.#},\"dot\":{DotSize:0.#}}}";
+        }
         if (method == "GET" && path == "/update")
         {
             // Diagnostics hook: run a check without clicking the menu.
