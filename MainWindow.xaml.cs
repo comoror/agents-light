@@ -47,10 +47,12 @@ public partial class MainWindow : Window
     // The rail shows lights only; the panel adds the titles on hover. The window
     // keeps the wider size at all times so opening does not have to move it.
     /// <summary>Collapsed rail: just wide enough for one light, so nothing else shows.</summary>
-    private static readonly double RailWidth = Math.Round(DotSize + PadH * 2 + 16);
     private static readonly double ExpandedWidth = Math.Round(360 * Scale);
-    private static readonly double RowGap = Math.Round(6 * Scale);
-    private static readonly double RightMargin = Math.Round(18 * Scale);
+    private static readonly double RowGap = Math.Round(11 * Scale);
+    /// <summary>The rail hugs its lights; the wide padding is for the open panel.</summary>
+    private static readonly double RailPadH = Math.Round(13 * Scale);
+    private static readonly double RailWidth = Math.Round(DotSize + RailPadH * 2);
+    private static readonly double RightMargin = Math.Round(6 * Scale);
     private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(160);
     private static readonly double PanelWidth = Math.Round(ExpandedWidth - 24 * Scale);
     /// <summary>How long an already-opened row lingers grey before it leaves.</summary>
@@ -121,9 +123,14 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         Shell.CornerRadius = new CornerRadius(Radius);
-        Shell.Padding = new Thickness(PadH, PadV, PadH, PadV);
+        // Padding belongs to the open panel; the collapsed rail sets its own.
+        Shell.Padding = new Thickness(RailPadH, PadV + 3, RailPadH, PadV + 3);
         Hint.FontSize = FontMain;
         Hint.Visibility = Visibility.Collapsed;
+
+        // Settings live here; without this the first write fails and the strip
+        // dies on a machine that has never run it.
+        System.IO.Directory.CreateDirectory(StateDir);
 
         // The capsule rests as a narrow rail of lights and slides open to the
         // left on hover, so the strip stays out of the way until asked.
@@ -211,17 +218,18 @@ public partial class MainWindow : Window
         MouseLeave += (_, _) => { _hovered = false; ApplyOpacity(); };
         SourceInitialized += (_, _) => HardenChrome();
 
-        // The grip block is the drag handle. Lights keep their click
-        // action, so the handle has to be its own region. The cursor stays the
-        // normal arrow on purpose: a move cursor here made the strip feel like a
-        // window frame instead of a status bar.
-        GripBox.MouseLeftButtonDown += (_, args) =>
+        // Dragging belongs to the whole capsule, not just the grip: rows consume
+        // their own clicks, so anything else on the rail is free to move it.
+        void Drag(MouseButtonEventArgs args)
         {
             args.Handled = true;
             try { DragMove(); } catch { /* button released mid-drag */ }
             _pinned = true;
             SavePosition();
-        };
+        }
+
+        Shell.MouseLeftButtonDown += (_, args) => Drag(args);
+        GripBox.MouseLeftButtonDown += (_, args) => Drag(args);
         Closed += (_, _) =>
         {
             _timer.Stop();
@@ -770,7 +778,7 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------- lifecycle
     private static string StateDir => System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dsh-lights");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agents-light");
 
     private static string StateFile => System.IO.Path.Combine(StateDir, "window.txt");
 
@@ -1081,6 +1089,7 @@ public partial class MainWindow : Window
     private void Rebuild()
     {
         Lights.Children.Clear();
+        RailHost.Children.Clear();
         _reveal.Clear();
 
         var ordered = OrderedSessions();
@@ -1179,6 +1188,12 @@ public partial class MainWindow : Window
             };
 
             Lights.Children.Add(panel);
+            // The collapsed view: same lights, nothing else.
+            var railDot = session.State == "running"
+                ? MakeSpinner(DotSize - 2, glyphColor)
+                : MakeDot(DotSize - 1, Solid(glyphColor));
+            railDot.Margin = new Thickness(0, RowGap, 0, RowGap);
+            RailHost.Children.Add(railDot);
 
             if (session.State == "waiting")
             {
@@ -1297,6 +1312,8 @@ public partial class MainWindow : Window
         _collapseTimer?.Stop();
         if (_expanded) return;
         _expanded = true;
+        PanelHost.Visibility = Visibility.Visible;
+        RailHost.Visibility = Visibility.Collapsed;
         foreach (var element in _reveal) element.Visibility = Visibility.Visible;
         // The hint only speaks when there is nothing to show.
         Hint.Visibility = Lights.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1318,6 +1335,9 @@ public partial class MainWindow : Window
         _collapseTimer?.Stop();
         if (IsMouseOver) return;
         _expanded = false;
+        PanelHost.Visibility = Visibility.Collapsed;
+        RailHost.Visibility = Visibility.Visible;
+        Hint.Visibility = Visibility.Collapsed;
         SlideShell(RailWidth);
     }
 
@@ -1332,11 +1352,11 @@ public partial class MainWindow : Window
         animation.Completed += (_, _) =>
         {
             Shell.Width = width;
-            // Collapse the contents once the slide is over, so the text does not
-            // vanish while the panel is still moving.
             if (!_expanded)
             {
-                foreach (var element in _reveal) element.Visibility = Visibility.Collapsed;
+                PanelHost.Visibility = Visibility.Collapsed;
+                RailHost.Visibility = Visibility.Visible;
+                Hint.Visibility = Visibility.Collapsed;
             }
         };
         Shell.BeginAnimation(WidthProperty, animation);
@@ -1900,7 +1920,11 @@ public partial class MainWindow : Window
             var row = Lights.Children.Count > 0 && Lights.Children[0] is FrameworkElement first
                 ? $"{first.ActualWidth:0.#}"
                 : "none";
-            return $"{{\"window\":{ActualWidth:0.#},\"shell\":{Shell.ActualWidth:0.#},\"shellWidth\":{Shell.Width:0.#}," +
+            string D(FrameworkElement e) => $"{e.GetType().Name}/{e.Visibility}/w{e.ActualWidth:0.#}/h{e.ActualHeight:0.#}";
+            var parts = string.Join(";", new FrameworkElement[] { PanelHost, RailHost, Lights, Hint, GripBox }
+                .Select(D));
+            return $"{{\"panel\":\"{parts}\",\"railKids\":{RailHost.Children.Count},\"panelKids\":{Lights.Children.Count}," +
+                   $"\"window\":{ActualWidth:0.#},\"shell\":{Shell.ActualWidth:0.#},\"shellWidth\":{Shell.Width:0.#}," +
                    $"\"padding\":{Shell.Padding.Left:0.#},\"panelHost\":{PanelHost.ActualWidth:0.#}," +
                    $"\"lights\":{Lights.ActualWidth:0.#},\"row\":{row},\"expanded\":{(_expanded ? "true" : "false")}," +
                    $"\"rail\":{RailWidth:0.#},\"panel\":{PanelWidth:0.#},\"dot\":{DotSize:0.#}}}";
