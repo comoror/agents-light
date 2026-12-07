@@ -1,3 +1,4 @@
+using AgentsLight.Sources;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
@@ -16,7 +17,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace DshLights;
+namespace AgentsLight;
 
 /// <summary>
 /// One always-on-top capsule at the top of the screen: one light per DSH Session.
@@ -25,13 +26,15 @@ namespace DshLights;
 public partial class MainWindow : Window
 {
     // ---------------------------------------------------------------- tuning
-    private const int Port = 17800;
+    // Two builds cannot share a port, and testing a new one must not disturb the
+    // strip that is already running, so the port can be overridden.
+    private static readonly int Port =
+        int.TryParse(Environment.GetEnvironmentVariable("AGENTS_LIGHT_PORT"), out var port) ? port : 17810;
     private const double Scale = 1.0;
     private const int DoneGreenHold = 0;      // reserved; done stays green
     private const int MaxLights = 8;
 
     private static readonly double FontMain = Math.Round(13 * Scale);
-    private static readonly double FontBrand = Math.Round(11 * Scale);
     private static readonly double DotSize = Math.Round(17 * Scale);
     private static readonly double PadH = Math.Round(16 * Scale);
     private static readonly double PadV = Math.Round(9 * Scale);
@@ -49,12 +52,26 @@ public partial class MainWindow : Window
         public string Id = "";
         public string Title = "";
         public string State = "idle";
+        /// <summary>Which agent produced this Session: "dsh" or a source's Agent id.</summary>
+        public string Agent = "dsh";
         public long Since;
         /// <summary>Arrival order, so a lane never moves once it is on screen.</summary>
         public long FirstSeen;
     }
 
-    private readonly Dictionary<string, SessionInfo> _sessions = new();
+    private readonly Dictionary<string, SessionInfo> _hostSessions = new();
+    /// <summary>Rebuilt from the local sources on every poll, never from a push.</summary>
+    private readonly Dictionary<string, SessionInfo> _localSessions = new();
+    private readonly IAgentSource[] _sources = CreateSources();
+
+    /// <summary>Tests point the Claude reader at fixtures instead of real history.</summary>
+    private static IAgentSource[] CreateSources()
+    {
+        var root = Environment.GetEnvironmentVariable("AGENTS_LIGHT_CLAUDE_ROOT");
+        return string.IsNullOrWhiteSpace(root)
+            ? [new ClaudeSource()]
+            : [new ClaudeSource(root)];
+    }
     private readonly Dictionary<string, string> _acked = new();
     private readonly Dictionary<string, string> _lastStates = new();
     private readonly Dictionary<string, SolidColorBrush> _brushes = new();
@@ -92,11 +109,8 @@ public partial class MainWindow : Window
         Shell.CornerRadius = new CornerRadius(Radius);
         Shell.Padding = new Thickness(PadH, PadV, PadH, PadV);
         BrandBox.Margin = new Thickness(4, 0, BrandGap, 0);
-        Brand.FontSize = FontBrand;
-        Brand.Margin = new Thickness(Math.Round(7 * Scale), 0, 0, 0);
         Hint.FontSize = FontMain;
 
-        LoadWhale();
 
         try
         {
@@ -142,7 +156,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (!_updateCheckEnabled) return;
+            if (!UpdatesEnabled || !_updateCheckEnabled) return;
             if (LoadLastAutomaticCheck() == DateTime.Today)
             {
                 LogFocus("update: already checked today");
@@ -175,7 +189,7 @@ public partial class MainWindow : Window
         MouseLeave += (_, _) => { _hovered = false; ApplyOpacity(); };
         SourceInitialized += (_, _) => HardenChrome();
 
-        // The whale + DSH block is the drag handle. Lights keep their click
+        // The grip block is the drag handle. Lights keep their click
         // action, so the handle has to be its own region. The cursor stays the
         // normal arrow on purpose: a move cursor here made the strip feel like a
         // window frame instead of a status bar.
@@ -321,13 +335,19 @@ public partial class MainWindow : Window
     }
 
     // ------------------------------------------------------------------ update
+    // Off until this project has a release channel of its own. The strip was
+    // copied from dsh-lights, and inheriting its manifest meant a fresh
+    // agents-light 0.1.0 was offered "0.3.2" and would have replaced itself with
+    // the other product's build.
+    private static readonly bool UpdatesEnabled = false;
+
     // Primary source: a static manifest on the author's update site. No rate
     // limit, and it carries sha256 + release notes; the GitHub API is only the
     // fallback because anonymous calls are capped at 60/hour per IP.
-    private const string ManifestUrl = "https://update.0310298.com/dsh-lights/version.json";
+    private const string ManifestUrl = "https://update.0310298.com/agents-light/version.json";
     private const string LatestReleaseApi =
-        "https://api.github.com/repos/comoror/dsh-lights/releases/latest";
-    private const string ReleasesPage = "https://github.com/comoror/dsh-lights/releases";
+        "https://api.github.com/repos/comoror/agents-light/releases/latest";
+    private const string ReleasesPage = "https://github.com/comoror/agents-light/releases";
 
     private sealed record UpdateInfo(string Version, string? DownloadUrl, string? Notes, string? Sha256);
 
@@ -824,7 +844,7 @@ public partial class MainWindow : Window
         // Managed mode has no update items at all: the plugin that started this
         // process keeps the binary current, and offering a second update path
         // would leave two copies with different versions.
-        if (!_managed)
+        if (!_managed && UpdatesEnabled)
         {
             var checkAuto = new MenuItem { Header = Strings.MenuCheckOnStart, IsCheckable = true, IsChecked = _updateCheckEnabled };
             checkAuto.Click += (_, _) =>
@@ -912,26 +932,6 @@ public partial class MainWindow : Window
         return brush;
     }
 
-    private void LoadWhale()
-    {
-        try
-        {
-            var assembly = Assembly.GetExecutingAssembly();
-            var name = Array.Find(assembly.GetManifestResourceNames(), n => n.EndsWith("whale.path.txt", StringComparison.Ordinal));
-            if (name is null) { Whale.Visibility = Visibility.Collapsed; return; }
-            using var stream = assembly.GetManifestResourceStream(name)!;
-            using var reader = new System.IO.StreamReader(stream);
-            var data = reader.ReadToEnd().Trim();
-            Whale.Data = Geometry.Parse(data);
-            Whale.Width = DotSize + 5;
-            Whale.Height = DotSize + 5;
-            Brand.Margin = new Thickness(Math.Round(7 * Scale), 0, 0, 0);
-        }
-        catch
-        {
-            Whale.Visibility = Visibility.Collapsed;
-        }
-    }
 
     private static string StateColor(string state) => state switch
     {
@@ -1003,7 +1003,52 @@ public partial class MainWindow : Window
         text.Length > TitleChars ? text[..(TitleChars - 1)] + "…" : text;
 
     /// <summary>Sessions in display order: hand-made position first, then arrival order.</summary>
-    private List<SessionInfo> OrderedSessions() => _sessions.Values
+    /// <summary>Every Session the strip knows about, whichever agent produced it.</summary>
+    private IEnumerable<SessionInfo> AllSessions()
+    {
+        foreach (var session in _hostSessions.Values) yield return session;
+        foreach (var session in _localSessions.Values) yield return session;
+    }
+
+    /// <summary>
+    /// A tiny terminal prompt pinned to the corner of a CLI agent's icon. It says
+    /// "this one runs in a console", which is the whole difference between Claude
+    /// Code and the Claude desktop app at a glance.
+    /// </summary>
+    private UIElement MakeConsoleBadge(double size)
+    {
+        var chevron = new Path
+        {
+            Data = Geometry.Parse("M0,0 L0.55,0.5 L0,1"),
+            Stroke = Solid("#FFFFFFFF"),
+            StrokeThickness = 1.1,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            Stretch = Stretch.Uniform,
+            Width = size * 0.42,
+            Height = size * 0.52,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        return new Border
+        {
+            Width = size,
+            Height = size,
+            Background = Solid("#F212141A"),
+            BorderBrush = Solid("#CCFFFFFF"),
+            BorderThickness = new Thickness(0.9),
+            CornerRadius = new CornerRadius(size * 0.3),
+            Child = chevron,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, -1.5, -1.5),
+            IsHitTestVisible = false,
+        };
+    }
+
+    private List<SessionInfo> OrderedSessions() => AllSessions()
         .Where(session => !(IsAcked(session) && IsAckExpired(session)))
         // Arrival order only: a lane that flips running -> done must stay put,
         // otherwise the row under the pointer changes while you aim at it.
@@ -1041,6 +1086,35 @@ public partial class MainWindow : Window
             var mark = session.State == "running"
                 ? MakeSpinner(DotSize - 1, glyphColor)
                 : MakeDot(DotSize, Solid(glyphColor));
+
+            // The agent's own icon comes first: colour is taken by the state, so
+            // identity has to be carried by the mark, not by the light.
+            var icon = AgentIcon.For(session.Agent);
+            if (icon is not null)
+            {
+                var frame = new Grid
+                {
+                    Width = DotSize + 3,
+                    Height = DotSize + 3,
+                    Margin = new Thickness(0, 0, 5, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                frame.Children.Add(new Image
+                {
+                    Source = icon,
+                    Stretch = Stretch.Uniform,
+                    Opacity = acked ? 0.55 : 0.95,
+                });
+
+                // A CLI agent would otherwise look exactly like the desktop app
+                // of the same brand: Claude Code and Claude share a mark.
+                if (session.Agent == "claude")
+                {
+                    frame.Children.Add(MakeConsoleBadge(DotSize * 0.52));
+                }
+
+                panel.Children.Add(frame);
+            }
 
             var title = string.IsNullOrWhiteSpace(session.Title)
                 ? (session.Id.Length > 8 ? "…" + session.Id[^6..] : session.Id)
@@ -1094,7 +1168,6 @@ public partial class MainWindow : Window
         Hint.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
         // The brand must never change width on its own: a heartbeat-driven dot
         // made the whole capsule pulse every few seconds.
-        Brand.Text = "DSH";
 
         ApplyOpacity();
         Place();
@@ -1115,21 +1188,67 @@ public partial class MainWindow : Window
         Shell.BeginAnimation(OpacityProperty, new DoubleAnimation(target, TimeSpan.FromMilliseconds(140)));
     }
 
+    /// <summary>
+    /// Collects Sessions from agents that keep their own records. A poll is a
+    /// complete picture, not a delta, so the local set is rebuilt every time -
+    /// that is what makes a closed agent's lights disappear without bookkeeping.
+    /// </summary>
+    private void PollSources()
+    {
+        if (_sources.Length == 0) return;
+
+        var collected = new Dictionary<string, SessionInfo>();
+        foreach (var source in _sources)
+        {
+            IEnumerable<AgentSession> found;
+            try
+            {
+                found = source.Poll();
+            }
+            catch
+            {
+                // One unreadable agent must not hide the others.
+                continue;
+            }
+
+            foreach (var session in found)
+            {
+                var firstSeen = _localSessions.TryGetValue(session.Id, out var known)
+                    ? known.FirstSeen
+                    : ++_nextSeen;
+                collected[session.Id] = new SessionInfo
+                {
+                    Id = session.Id,
+                    Title = session.Title,
+                    State = session.State,
+                    Agent = session.Agent,
+                    Since = session.Since,
+                    FirstSeen = firstSeen,
+                };
+            }
+        }
+
+        _localSessions.Clear();
+        foreach (var pair in collected) _localSessions[pair.Key] = pair.Value;
+    }
+
     private void Tick()
     {
         // A quiet Host is not the same as quiet Sessions: once pushes stop the
         // last snapshot goes stale, and stale green lights read as "still
         // running". Drop them so the strip tells the truth.
-        if (_sessions.Count > 0
+        if (_hostSessions.Count > 0
             && _lastPush != DateTime.MinValue
             && (DateTime.UtcNow - _lastPush).TotalSeconds > 30)
         {
-            _sessions.Clear();
+            _hostSessions.Clear();
             _acked.Clear();
             _signature = "";
         }
 
-        var signature = string.Join("|", _sessions.Values
+        PollSources();
+
+        var signature = string.Join("|", AllSessions()
             .OrderBy(session => session.Id, StringComparer.Ordinal)
             .Select(session => $"{session.Id}:{session.State}:{session.Title}:{session.Since}"));
         ApplyOpacity();
@@ -1535,10 +1654,10 @@ public partial class MainWindow : Window
                         seen.Add(id);
                         // Keep the original arrival order: re-sorting by state
                         // made lanes jump around every time one changed state.
-                        var firstSeen = _sessions.TryGetValue(id, out var known)
+                        var firstSeen = _hostSessions.TryGetValue(id, out var known)
                             ? known.FirstSeen
                             : ++_nextSeen;
-                        _sessions[id] = new SessionInfo
+                        _hostSessions[id] = new SessionInfo
                         {
                             Id = id,
                             Title = item.TryGetProperty("title", out var titleElement) ? titleElement.GetString() ?? "" : "",
@@ -1547,11 +1666,11 @@ public partial class MainWindow : Window
                             FirstSeen = firstSeen,
                         };
                     }
-                    foreach (var id in _sessions.Keys.Where(k => !seen.Contains(k)).ToList())
+                    foreach (var id in _hostSessions.Keys.Where(k => !seen.Contains(k)).ToList())
                     {
-                        _sessions.Remove(id);
+                        _hostSessions.Remove(id);
                     }
-                    foreach (var id in _acked.Keys.Where(k => !_sessions.ContainsKey(k)).ToList())
+                    foreach (var id in _acked.Keys.Where(k => !_hostSessions.ContainsKey(k)).ToList())
                     {
                         _acked.Remove(id);
                     }
@@ -1559,7 +1678,7 @@ public partial class MainWindow : Window
                     // Sound rides on state changes, which only the Host can see.
                     foreach (var id in seen)
                     {
-                        var state = _sessions[id].State;
+                        var state = _hostSessions[id].State;
                         if (_lastStates.TryGetValue(id, out var previous) && previous != state)
                         {
                             ConsiderSound(previous, state);
@@ -1688,6 +1807,7 @@ public partial class MainWindow : Window
         if (method == "GET" && path == "/update")
         {
             // Diagnostics hook: run a check without clicking the menu.
+            if (!UpdatesEnabled) return "{\"ok\":true,\"enabled\":false}";
             _ = CheckForUpdatesAsync(manual: false);
             return "{\"ok\":true}";
         }
@@ -1704,9 +1824,10 @@ public partial class MainWindow : Window
 
         if (method == "GET" && path == "/state")
         {
-            var sessions = _sessions.Values.Select(session => new
+            var sessions = AllSessions().Select(session => new
             {
                 id = session.Id,
+                agent = session.Agent,
                 title = session.Title,
                 state = session.State,
                 since = session.Since,

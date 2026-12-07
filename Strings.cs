@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace DshLights;
+namespace AgentsLight;
 
 /// <summary>
 /// Every user-facing string, in Chinese and English.

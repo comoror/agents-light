@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>agents-light</AssemblyName>
-    <RootNamespace>DshLights</RootNamespace>
+    <RootNamespace>AgentsLight</RootNamespace>
     <Version>0.1.0</Version>
     <!-- Without these the exe carries "dsh-lights" as company and description,
          which is what Explorer's Properties tab shows. -->

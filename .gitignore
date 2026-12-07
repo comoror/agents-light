@@ -11,3 +11,9 @@ publish/
 
 # Local scratch
 *.log
+
+# Test fixtures and local runs
+fixtures/
+selftest-*/
+stdout.txt
+stderr.txt

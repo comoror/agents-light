@@ -1,7 +1,7 @@
 using System.Threading;
 using System.Windows;
 
-namespace DshLights;
+namespace AgentsLight;
 
 public partial class App : Application
 {
@@ -16,7 +16,19 @@ public partial class App : Application
         var afterUpdate = Environment.GetCommandLineArgs()
             .Any(argument => argument.Equals("--after-update", StringComparison.OrdinalIgnoreCase));
 
-        _instanceLock = new Mutex(false, @"Local\DshLights.SingleInstance");
+        // A parser that only ever sees the human's real history is untestable, so
+        // this mode runs it against fixtures and prints what it concluded. It runs
+        // before the single-instance check: a test must not be blocked by the
+        // strip the human is already using.
+        if (Environment.GetCommandLineArgs()
+            .Any(argument => argument.Equals("--self-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            var code = SelfTest.Run();
+            Environment.Exit(code);
+            return;
+        }
+
+        _instanceLock = new Mutex(false, @"Local\AgentsLight.SingleInstance");
         _ownsLock = afterUpdate
             ? _instanceLock.WaitOne(TimeSpan.FromSeconds(12))
             : _instanceLock.WaitOne(0);
