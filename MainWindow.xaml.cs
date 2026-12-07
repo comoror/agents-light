@@ -1306,7 +1306,10 @@ public partial class MainWindow : Window
                 // light lands on the same pixel in both views.
                 Width = DotSize - 3,
                 HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, RowGap, 0, RowGap),
+                // The open view puts a one DIP hairline between rows; the rail has
+                // to account for the same pitch or the lights shift when the panel
+                // opens. The last cell gets no tail, so both views end level.
+                Margin = new Thickness(0, 0, 0, shown < ordered.Count && shown < MaxLights ? 1 : 0),
             };
             railCell.Children.Add(railDot);
             RailHost.Children.Add(railCell);
