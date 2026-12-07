@@ -105,6 +105,23 @@ public sealed class ClaudeSource : IAgentSource
                             lastStop = root.TryGetProperty("message", out var message)
                                 ? Text(message, "stop_reason")
                                 : "";
+
+                            // A brand-new Session has no title event yet: the first
+                            // thing the human typed is the best label available.
+                            // content is a plain string there, but an array of blocks
+                            // once attachments or tool results are involved.
+                            if (type == "user"
+                                && title.Length == 0
+                                && root.TryGetProperty("message", out var said)
+                                && said.TryGetProperty("content", out var content))
+                            {
+                                title = content.ValueKind switch
+                                {
+                                    JsonValueKind.String => content.GetString() ?? "",
+                                    JsonValueKind.Array => FirstText(content),
+                                    _ => "",
+                                };
+                            }
                             if (root.TryGetProperty("timestamp", out var stamp)
                                 && stamp.ValueKind == JsonValueKind.String
                                 && DateTimeOffset.TryParse(stamp.GetString(), out var parsed))
@@ -121,6 +138,7 @@ public sealed class ClaudeSource : IAgentSource
                         case "last-prompt":
                             if (title.Length == 0) title = Text(root, "lastPrompt");
                             break;
+
                     }
                 }
             }
@@ -185,6 +203,21 @@ public sealed class ClaudeSource : IAgentSource
             ? value.GetString() ?? ""
             : "";
 
+    private static string FirstText(JsonElement blocks)
+    {
+        foreach (var block in blocks.EnumerateArray())
+        {
+            if (block.ValueKind == JsonValueKind.Object
+                && Text(block, "type") == "text"
+                && block.TryGetProperty("text", out var text)
+                && text.ValueKind == JsonValueKind.String)
+            {
+                var value = text.GetString();
+                if (!string.IsNullOrWhiteSpace(value)) return value;
+            }
+        }
+        return "";
+    }
     private static string Shorten(string text)
     {
         var single = text.Replace('\n', ' ').Replace('\r', ' ').Trim();

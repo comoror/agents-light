@@ -1002,6 +1002,50 @@ public partial class MainWindow : Window
         };
     }
 
+    /// <summary>
+    /// Claude Code's own mark: a green tile with a white twelve-spoke star, as its
+    /// terminal tab shows it. claude.exe still carries the older orange star, so
+    /// this is drawn rather than extracted, and drawn as vectors so it stays sharp
+    /// at twenty pixels.
+    /// </summary>
+    private FrameworkElement MakeClaudeCodeMark(double size, bool acked)
+    {
+        var grid = new Grid();
+        for (var spoke = 0; spoke < 12; spoke++)
+        {
+            // Each spoke sits in its own rotating frame and only fills the outer
+            // half, so twelve of them radiate from the centre instead of piling up
+            // into a blob there.
+            var frame = new Grid
+            {
+                Width = size,
+                Height = size,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new RotateTransform(spoke * 30),
+            };
+            frame.Children.Add(new Border
+            {
+                Width = size * 0.08,
+                Height = size * 0.29,
+                Margin = new Thickness(0, size * 0.155, 0, 0),
+                CornerRadius = new CornerRadius(size * 0.045),
+                Background = Solid(acked ? "#D0FFFFFF" : "#FFFFFFFF"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
+            });
+            grid.Children.Add(frame);
+        }
+
+        return new Border
+        {
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(size * 0.28),
+            Background = Solid(acked ? "#B300D070" : "#FF00D070"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = grid,
+        };
+    }
     private FrameworkElement MakeSpinner(double size, string color)
     {
         var radius = (size - 2) / 2;
@@ -1149,47 +1193,50 @@ public partial class MainWindow : Window
             // colour belongs to the state.
             var icon = AgentIcon.For(session.Agent);
             {
-                var frame = new Grid
+                // Claude Code got a new mark in v2: a green tile with a white star,
+                // which is what its terminal tab shows. The orange star inside
+                // claude.exe is the old one, so that mark is drawn rather than read.
+                FrameworkElement chip;
+                if (session.Agent == "claude")
                 {
-                    Width = DotSize + 3,
-                    Height = DotSize + 3,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                if (icon is not null)
-                {
-                    frame.Children.Add(new Image
-                    {
-                        Source = icon,
-                        Stretch = Stretch.Uniform,
-                        Opacity = acked ? 0.55 : 0.95,
-                    });
+                    var green = MakeClaudeCodeMark(DotSize + 4, acked);
+                    ((Grid)((Border)green).Child).Children.Add(MakeConsoleBadge(DotSize * 0.5));
+                    chip = green;
                 }
                 else
                 {
-                    // No icon to read (agent not installed, or the lookup was
-                    // refused): a letter still says which agent this is.
-                    frame.Children.Add(new TextBlock
+                    var box = new Grid { Width = DotSize + 4, Height = DotSize + 4 };
+                    if (icon is not null)
                     {
-                        Text = session.Agent.Length > 0 ? session.Agent[..1].ToUpperInvariant() : "?",
-                        FontSize = DotSize * 0.78,
-                        FontWeight = FontWeights.SemiBold,
-                        Foreground = Solid(acked ? "#FF8B94A3" : "#FFC9D1DC"),
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
-                    });
+                        box.Children.Add(new Image
+                        {
+                            Margin = new Thickness(2.5),
+                            Source = icon,
+                            Stretch = Stretch.Uniform,
+                            Opacity = acked ? 0.55 : 0.95,
+                        });
+                    }
+                    else
+                    {
+                        // No icon to read (agent not installed, or the lookup was
+                        // refused): a letter still says which agent this is.
+                        box.Children.Add(new TextBlock
+                        {
+                            Text = session.Agent.Length > 0 ? session.Agent[..1].ToUpperInvariant() : "?",
+                            FontSize = DotSize * 0.7,
+                            FontWeight = FontWeights.SemiBold,
+                            Foreground = Solid(acked ? "#FF8B94A3" : "#FFC9D1DC"),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                        });
+                    }
+                    chip = box;
                 }
 
-                // A CLI agent would otherwise look exactly like the desktop app
-                // of the same brand: Claude Code and Claude share a mark.
-                if (session.Agent == "claude")
-                {
-                    frame.Children.Add(MakeConsoleBadge(DotSize * 0.52));
-                }
-
-                Grid.SetColumn(frame, 0);
-                panel.Children.Add(frame);
-                _reveal.Add(frame);
-                frame.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+                Grid.SetColumn(chip, 0);
+                panel.Children.Add(chip);
+                _reveal.Add(chip);
+                chip.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
             }
 
             // Width is computed rather than stretched: a StackPanel gives its
