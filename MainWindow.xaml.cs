@@ -87,9 +87,11 @@ public partial class MainWindow : Window
     private static IAgentSource[] CreateSources()
     {
         var root = Environment.GetEnvironmentVariable("AGENTS_LIGHT_CLAUDE_ROOT");
-        return string.IsNullOrWhiteSpace(root)
-            ? [new ClaudeSource()]
-            : [new ClaudeSource(root)];
+        var source = string.IsNullOrWhiteSpace(root) ? new ClaudeSource() : new ClaudeSource(root);
+        // Said out loud on every start: a leftover override once made the strip show
+        // fixture Sessions for an hour while a real one was running.
+        Console.Error.WriteLine($"claude source: {source.Root}");
+        return [source];
     }
     private readonly Dictionary<string, string> _acked = new();
     private readonly Dictionary<string, string> _lastStates = new();
@@ -2104,7 +2106,13 @@ public partial class MainWindow : Window
 
         if (method == "GET" && path == "/state")
         {
-            var sessions = AllSessions().Select(session => new
+            var sources = _sources.Select(source => new
+        {
+            agent = source.Agent,
+            root = (source as ClaudeSource)?.Root ?? "",
+        }).ToList();
+
+        var sessions = AllSessions().Select(session => new
             {
                 id = session.Id,
                 agent = session.Agent,
@@ -2116,6 +2124,7 @@ public partial class MainWindow : Window
 
             var payload = new
             {
+            sources,
                 pending = _pending,
                 lastAck = _lastAck,
                 clicks = _clicks,

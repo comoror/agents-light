@@ -18,6 +18,10 @@ public sealed class ClaudeSource : IAgentSource
 {
     private readonly string _root;
 
+    /// <summary>Where this source reads from. Reported by the status endpoint so a
+    /// stray test override is visible instead of silently showing fixture data.</summary>
+    public string Root => _root;
+
     /// <summary>Why poll a fixed window: a file older than this is history, not live work.</summary>
     public ClaudeSource()
         : this(Path.Combine(
