@@ -17,3 +17,5 @@ fixtures/
 selftest-*/
 stdout.txt
 stderr.txt
+
+err*.txt
