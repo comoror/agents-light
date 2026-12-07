@@ -52,6 +52,9 @@ public partial class MainWindow : Window
     private static readonly double ExpandedWidth = Math.Round(360 * Scale);
     private static readonly double RowGap = Math.Round(3 * Scale);
     /// <summary>Same height in both views, so the capsule never jumps on hover.</summary>
+    /// <summary>How long a hook-reported ask stays live without transcript progress.</summary>
+    private static readonly TimeSpan AskLifetime = TimeSpan.FromMinutes(15);
+
     private static readonly double RowHeight = Math.Round(DotSize + 10 * Scale);
     private static readonly double IconGap = Math.Round(8 * Scale);
     /// <summary>Title column width: panel minus icon, light and gaps.</summary>
@@ -94,6 +97,13 @@ public partial class MainWindow : Window
         return [source];
     }
     private readonly Dictionary<string, string> _acked = new();
+
+    /// <summary>
+    /// Sessions a hook said are waiting on the human, keyed by session id, valued
+    /// by when the hook said it. A permission prompt never reaches the transcript,
+    /// so this is the only evidence that the CLI is blocked rather than busy.
+    /// </summary>
+    private readonly Dictionary<string, DateTime> _asks = new();
     private readonly Dictionary<string, string> _lastStates = new();
     private readonly Dictionary<string, SolidColorBrush> _brushes = new();
     private long _nextSeen;
@@ -1092,8 +1102,37 @@ public partial class MainWindow : Window
     /// <summary>Every Session the strip knows about, whichever agent produced it.</summary>
     private IEnumerable<SessionInfo> AllSessions()
     {
-        foreach (var session in _hostSessions.Values) yield return session;
-        foreach (var session in _localSessions.Values) yield return session;
+        foreach (var session in _hostSessions.Values) yield return Asking(session);
+        foreach (var session in _localSessions.Values) yield return Asking(session);
+    }
+
+    /// <summary>
+    /// Turns a Session amber while a hook says the CLI is blocked on the human. A
+    /// permission prompt never reaches the transcript, so this is the only evidence
+    /// that the CLI is blocked rather than busy. The ask expires on its own, and any
+    /// transcript progress after it retires it: a stale amber light is worse than none.
+    /// </summary>
+    private SessionInfo Asking(SessionInfo session)
+    {
+        if (!_asks.TryGetValue(session.Id, out var askedAt)) return session;
+
+        var answered = session.Since > new DateTimeOffset(askedAt, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        if (answered || DateTime.UtcNow - askedAt > AskLifetime)
+        {
+            _asks.Remove(session.Id);
+            return session;
+        }
+
+        if (session.State == "waiting") return session;
+        return new SessionInfo
+        {
+            Id = session.Id,
+            Title = session.Title,
+            State = "waiting",
+            Agent = session.Agent,
+            Since = session.Since,
+            FirstSeen = session.FirstSeen,
+        };
     }
 
     /// <summary>
@@ -1961,6 +2000,45 @@ public partial class MainWindow : Window
             catch
             {
                 // A malformed body must never take the server down.
+            }
+            return "{\"ok\":true}";
+        }
+
+        if (method == "POST" && path == "/hook")
+        {
+            // Claude Code fires a Notification hook on the moments the transcript
+            // cannot show: a permission prompt, an elicitation dialog. The CLI's
+            // own hook command posts here, and the answer is always cheap: a hook
+            // that blocks would delay the thing it reports.
+            try
+            {
+                using var document = JsonDocument.Parse(body);
+                var root = document.RootElement;
+                var kind = root.TryGetProperty("notification_type", out var kindElement)
+                    ? kindElement.GetString() ?? ""
+                    : "";
+                var sessionId = root.TryGetProperty("session_id", out var idElement)
+                    ? idElement.GetString() ?? ""
+                    : "";
+
+                if (sessionId.Length > 0)
+                {
+                    if (kind is "permission_prompt" or "elicitation_dialog")
+                    {
+                        _asks[$"claude:{sessionId}"] = DateTime.UtcNow;
+                        _signature = "";
+                    }
+                    else if (kind is "elicitation_complete" or "elicitation_response" or "idle_prompt")
+                    {
+                        if (_asks.Remove($"claude:{sessionId}")) _signature = "";
+                    }
+                }
+
+                LogFocus($"hook {kind} {sessionId}");
+            }
+            catch
+            {
+                // A malformed hook body must never take the server down.
             }
             return "{\"ok\":true}";
         }

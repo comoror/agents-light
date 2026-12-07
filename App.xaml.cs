@@ -41,6 +41,15 @@ public partial class App : Application
             return;
         }
 
+        // Claude Code runs this with the notification event on stdin. It must exit
+        // before the single-instance lock: it is a short-lived helper, not a strip.
+        if (Environment.GetCommandLineArgs()
+            .Any(argument => argument.Equals("--hook", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.Exit(Hook.Run());
+            return;
+        }
+
         _instanceLock = new Mutex(false, @"Local\AgentsLight.SingleInstance");
         _ownsLock = afterUpdate
             ? _instanceLock.WaitOne(TimeSpan.FromSeconds(12))
