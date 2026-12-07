@@ -38,7 +38,9 @@ public partial class MainWindow : Window
     private static readonly double DotSize = Math.Round(17 * Scale);
     private static readonly double PadH = Math.Round(16 * Scale);
     private static readonly double PadV = Math.Round(9 * Scale);
-    private static readonly double Radius = Math.Round(22 * Scale);
+    /// <summary>Half the rail width, so the ends are semicircles, not ellipses.
+    /// A larger radius gets clamped horizontally and the cap looks pointed.</summary>
+    private static readonly double Radius = Math.Round(18 * Scale);
     private static readonly double Gap = Math.Round(16 * Scale);
     private static readonly double LabelGap = Math.Round(8 * Scale);
     private static readonly double BrandGap = Math.Round(14 * Scale);
