@@ -1199,13 +1199,15 @@ public partial class MainWindow : Window
                 FrameworkElement chip;
                 if (session.Agent == "claude")
                 {
+                    // The green mark is itself the CLI's identity now; the little
+                    // console corner badge only made a 17 DIP tile look busy.
                     var green = MakeClaudeCodeMark(DotSize, acked);
-                    ((Grid)((Border)green).Child).Children.Add(MakeConsoleBadge(DotSize * 0.44));
+                    green.Margin = new Thickness(3, 0, 0, 0);
                     chip = green;
                 }
                 else
                 {
-                    var box = new Grid { Width = DotSize, Height = DotSize };
+                    var box = new Grid { Width = DotSize, Height = DotSize, Margin = new Thickness(3, 0, 0, 0) };
                     if (icon is not null)
                     {
                         box.Children.Add(new Image
