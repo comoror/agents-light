@@ -999,42 +999,20 @@ public partial class MainWindow : Window
         };
     }
 
-    /// <summary>One arc segment, angles in degrees clockwise from twelve o'clock.</summary>
-    private static PathFigure Arc(double cx, double cy, double radius, double startDegrees, double sweepDegrees)
-    {
-        static Point At(double cx, double cy, double r, double degrees)
-        {
-            var radians = (degrees - 90) * Math.PI / 180;
-            return new Point(cx + r * Math.Cos(radians), cy + r * Math.Sin(radians));
-        }
-
-        var figure = new PathFigure { StartPoint = At(cx, cy, radius, startDegrees) };
-        figure.Segments.Add(new ArcSegment(
-            At(cx, cy, radius, startDegrees + sweepDegrees),
-            new Size(radius, radius),
-            0,
-            sweepDegrees > 180,
-            SweepDirection.Clockwise,
-            true));
-        return figure;
-    }
-
     private FrameworkElement MakeSpinner(double size, string color)
     {
         var radius = (size - 2) / 2;
         var center = size / 2;
-
-        // Two equal arcs on opposite sides, not one open 270-degree arc: most of a
-        // single arc's ink sits on one side, which reads as off-centre next to a
-        // dot. Balanced segments keep the optical centre on the axis.
-        var geometry = new PathGeometry
-        {
-            Figures =
-            {
-                Arc(center, center, radius, 0, 110),
-                Arc(center, center, radius, 180, 110),
-            },
-        };
+        var figure = new PathFigure { StartPoint = new Point(center, center - radius) };
+        figure.Segments.Add(new ArcSegment(
+            new Point(center - radius, center),
+            new Size(radius, radius),
+            0,
+            true,
+            SweepDirection.Clockwise,
+            true));
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
 
         var path = new Path
         {
