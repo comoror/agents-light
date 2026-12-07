@@ -55,11 +55,11 @@ public partial class MainWindow : Window
     /// <summary>Title column width: panel minus icon, light and gaps.</summary>
     private static readonly double LabelWidth = Math.Round(ExpandedWidth - 24 * Scale - (DotSize + 3) - DotSize - 24 * Scale);
     /// <summary>The rail hugs its lights; the wide padding is for the open panel.</summary>
-    private static readonly double RailPadH = Math.Round(13 * Scale);
-    private static readonly double RailWidth = Math.Round(DotSize + RailPadH * 2 + 4);
+    private static readonly double RailPadH = Math.Round(9 * Scale);
+    private static readonly double RailWidth = Math.Round(DotSize + RailPadH * 2);
     private static readonly double RightMargin = Math.Round(6 * Scale);
     private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(160);
-    private static readonly double PanelWidth = Math.Round(ExpandedWidth - 24 * Scale);
+    private static readonly double PanelWidth = Math.Round(ExpandedWidth - RailPadH * 2);
     /// <summary>How long an already-opened row lingers grey before it leaves.</summary>
     private static readonly long AckHideMs = 10 * 60 * 1000;
 
@@ -1258,8 +1258,12 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyOpacity()
     {
-        var connected = _lastPush != DateTime.MinValue
-            && (DateTime.UtcNow - _lastPush).TotalSeconds < 6;
+        // Sessions can come from the Host or from a local source; either way there
+        // is something to look at, so the strip takes the resting tone instead of
+        // the dimmed "no data" one.
+        var connected = (_lastPush != DateTime.MinValue
+                         && (DateTime.UtcNow - _lastPush).TotalSeconds < 6)
+                        || _localSessions.Count > 0;
         var target = !connected ? 0.55 : _hovered ? 1.0 : 0.60;
         if (Math.Abs(target - _opacityTarget) < 0.001) return;
         _opacityTarget = target;
@@ -1350,7 +1354,7 @@ public partial class MainWindow : Window
         foreach (var element in _reveal) element.Visibility = Visibility.Visible;
         // The hint only speaks when there is nothing to show.
         Hint.Visibility = Lights.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SlideShell(PanelWidth);
+        SlideShell(ExpandedWidth);
     }
 
     /// <summary>Collapses shortly after the pointer leaves, so a short overshoot is free.</summary>
