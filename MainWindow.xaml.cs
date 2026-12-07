@@ -52,7 +52,7 @@ public partial class MainWindow : Window
     private static readonly double ExpandedWidth = Math.Round(360 * Scale);
     private static readonly double RowGap = Math.Round(3 * Scale);
     /// <summary>Same height in both views, so the capsule never jumps on hover.</summary>
-    private static readonly double RowHeight = Math.Round(DotSize + 6 * Scale);
+    private static readonly double RowHeight = Math.Round(DotSize + 10 * Scale);
     private static readonly double IconGap = Math.Round(8 * Scale);
     /// <summary>Title column width: panel minus icon, light and gaps.</summary>
     private static readonly double LabelWidth = Math.Round(ExpandedWidth - 24 * Scale - (DotSize + 3) - DotSize - 24 * Scale);
@@ -1165,7 +1165,8 @@ public partial class MainWindow : Window
             var panel = new Grid
             {
                 Height = RowHeight,
-                Margin = new Thickness(0, RowGap, 0, RowGap),
+                // No vertical margin: the hover wash has to reach the separator,
+                // and a margin would leave a band of capsule colour above and below it.
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = Cursors.Hand,
                 Tag = session,
