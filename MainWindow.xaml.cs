@@ -1110,20 +1110,24 @@ public partial class MainWindow : Window
             var acked = IsAcked(session);
             var glyphColor = acked ? "#FF9AA4B2" : StateColor(session.State);
 
-            // Left to right: identity, then the title, then the light pinned to the
-            // right edge so the column of lights never shifts between the views.
-            var panel = new StackPanel
+            // Three columns: identity, title, light. The title column takes the
+            // slack, which is what pins the light to the right edge - a horizontal
+            // StackPanel stops laying out where its content ends, and the light
+            // then travelled left whenever a title was short.
+            var panel = new Grid
             {
-                Orientation = Orientation.Horizontal,
                 Height = RowHeight,
+                Margin = new Thickness(0, RowGap, 0, RowGap),
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = Cursors.Hand,
-                Margin = new Thickness(0, RowGap, 0, RowGap),
                 Tag = session,
                 // Null background is not hit-testable: the whole row would only
                 // react on the exact glyphs and the dot.
                 Background = Brushes.Transparent,
             };
+            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var mark = session.State == "running"
                 ? MakeSpinner(DotSize - 1, glyphColor)
@@ -1174,6 +1178,7 @@ public partial class MainWindow : Window
                     frame.Children.Add(MakeConsoleBadge(DotSize * 0.52));
                 }
 
+                Grid.SetColumn(frame, 0);
                 panel.Children.Add(frame);
                 _reveal.Add(frame);
                 frame.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -1191,15 +1196,16 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
                 TextAlignment = TextAlignment.Left,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Width = LabelWidth,
                 Margin = new Thickness(IconGap, 0, LabelGap, 0),
             };
             TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
             TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
+            Grid.SetColumn(label, 1);
             panel.Children.Add(label);
             _reveal.Add(label);
             label.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
 
+            Grid.SetColumn(mark, 2);
             panel.Children.Add(mark);
             panel.ToolTip = $"{title}\n{session.State}";
             panel.MouseLeftButtonDown += (_, args) =>
@@ -1216,6 +1222,18 @@ public partial class MainWindow : Window
             };
 
             Lights.Children.Add(panel);
+            // A hairline between rows: at this size alternating tints read as a
+            // selected row rather than a list, and lines survive any row count.
+            if (shown < ordered.Count && shown < MaxLights)
+            {
+                Lights.Children.Add(new Rectangle
+                {
+                    Height = 1,
+                    Fill = Solid("#1FFFFFFF"),
+                    Margin = new Thickness(DotSize + 12, 0, 0, 0),
+                });
+            }
+
             // The collapsed view: same lights, nothing else.
             var railDot = session.State == "running"
                 ? MakeSpinner(DotSize - 4, glyphColor)
