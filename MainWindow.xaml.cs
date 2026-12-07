@@ -1129,9 +1129,11 @@ public partial class MainWindow : Window
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+            // Same size as the collapsed rail: the light must not grow when the
+            // panel opens.
             var mark = session.State == "running"
-                ? MakeSpinner(DotSize - 1, glyphColor)
-                : MakeDot(DotSize, Solid(glyphColor));
+                ? MakeSpinner(DotSize - 4, glyphColor)
+                : MakeDot(DotSize - 3, Solid(glyphColor));
 
             var title = string.IsNullOrWhiteSpace(session.Title)
                 ? (session.Id.Length > 8 ? "…" + session.Id[^6..] : session.Id)
