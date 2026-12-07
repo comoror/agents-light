@@ -1,0 +1,13 @@
+# .NET build output
+bin/
+obj/
+*.user
+*.suo
+
+# Runtime artifacts
+*.exe
+!docs/*.png
+publish/
+
+# Local scratch
+*.log

@@ -6,17 +6,17 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>dsh-lights</AssemblyName>
+    <AssemblyName>agents-light</AssemblyName>
     <RootNamespace>DshLights</RootNamespace>
-    <Version>0.3.2</Version>
+    <Version>0.1.0</Version>
     <!-- Without these the exe carries "dsh-lights" as company and description,
          which is what Explorer's Properties tab shows. -->
-    <AssemblyTitle>DSH Lights</AssemblyTitle>
-    <Product>DSH Lights</Product>
+    <AssemblyTitle>Agents Lights</AssemblyTitle>
+    <Product>Agents Lights</Product>
     <Company>comoror</Company>
-    <Description>Always-on-top status strip for DeepSeek Harness sessions</Description>
+    <Description>Always-on-top status strip for every coding agent on your desktop</Description>
     <Copyright>MIT License, Copyright (c) 2026 comoror</Copyright>
-    <RepositoryUrl>https://github.com/comoror/dsh-lights</RepositoryUrl>
+    <RepositoryUrl>https://github.com/comoror/agents-light</RepositoryUrl>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon.ico</ApplicationIcon>
