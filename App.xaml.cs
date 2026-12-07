@@ -28,6 +28,19 @@ public partial class App : Application
             return;
         }
 
+        // Same reason as the self-test: answering "what would the strip show for
+        // this directory?" must not require stopping the strip the human is using,
+        // and a second instance would be refused by the single-instance lock.
+        var probeIndex = Array.FindIndex(
+            Environment.GetCommandLineArgs(),
+            argument => argument.Equals("--probe", StringComparison.OrdinalIgnoreCase));
+        if (probeIndex >= 0 && probeIndex + 1 < Environment.GetCommandLineArgs().Length)
+        {
+            var code = Probe.Run(Environment.GetCommandLineArgs()[probeIndex + 1]);
+            Environment.Exit(code);
+            return;
+        }
+
         _instanceLock = new Mutex(false, @"Local\AgentsLight.SingleInstance");
         _ownsLock = afterUpdate
             ? _instanceLock.WaitOne(TimeSpan.FromSeconds(12))
@@ -35,14 +48,14 @@ public partial class App : Application
 
         if (!_ownsLock)
         {
-            // Drop the StartupUri first, otherwise WPF still builds the window
-            // before the shutdown request lands.
-            StartupUri = null;
+            // Nothing is built yet: the window is created below, after the lock is
+            // held. Assigning a null StartupUri here used to throw instead.
             Shutdown();
             return;
         }
 
         base.OnStartup(e);
+        new MainWindow().Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
