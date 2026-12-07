@@ -41,6 +41,12 @@ public sealed class ClaudeSource : IAgentSource
     /// <summary>An agent that has not written for this long has stopped, whatever it last said.</summary>
     private static readonly TimeSpan BusyGrace = TimeSpan.FromMinutes(5);
 
+    /// <summary>How long a requested tool may be in flight before the turn counts
+    /// as over. The transcript keeps growing while the tool runs, so silence is the
+    /// signal - a build can take a minute, but a prompt sitting at the terminal
+    /// writes nothing at all.</summary>
+    private static readonly TimeSpan ToolGrace = TimeSpan.FromSeconds(45);
+
     public string Agent => "claude";
 
     public IEnumerable<AgentSession> Poll()
@@ -170,14 +176,19 @@ public sealed class ClaudeSource : IAgentSource
     {
         if (lastKind.Length == 0) return "idle";
 
-        // The turn closed and the CLI is not writing: the human owes nothing to
-        // the terminal until they prompt again.
-        if (lastKind == "assistant" && (stopReason is "end_turn" or "stop_sequence" or "max_tokens"))
+        if (lastKind == "assistant")
         {
-            return age < BusyGrace ? "done" : "done";
+            // The turn closed and the CLI is not writing: the human owes nothing to
+            // the terminal until they prompt again.
+            if (stopReason is "end_turn" or "stop_sequence" or "max_tokens") return "done";
+
+            // A tool was requested. While it runs the transcript grows; once it goes
+            // quiet the turn is over and the terminal is back at the prompt - which
+            // is "your turn", not "still working".
+            return age < ToolGrace ? "running" : "done";
         }
 
-        // Anything else with fresh output means work in progress.
+        // A prompt with no answer yet, or anything else fresh, is work in progress.
         return age < BusyGrace ? "running" : "idle";
     }
 
