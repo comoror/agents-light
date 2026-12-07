@@ -49,6 +49,11 @@ public partial class MainWindow : Window
     /// <summary>Collapsed rail: just wide enough for one light, so nothing else shows.</summary>
     private static readonly double ExpandedWidth = Math.Round(360 * Scale);
     private static readonly double RowGap = Math.Round(11 * Scale);
+    /// <summary>Same height in both views, so the capsule never jumps on hover.</summary>
+    private static readonly double RowHeight = Math.Round(24 * Scale);
+    private static readonly double IconGap = Math.Round(8 * Scale);
+    /// <summary>Title column width: panel minus icon, light and gaps.</summary>
+    private static readonly double LabelWidth = Math.Round(ExpandedWidth - 24 * Scale - (DotSize + 3) - DotSize - 24 * Scale);
     /// <summary>The rail hugs its lights; the wide padding is for the open panel.</summary>
     private static readonly double RailPadH = Math.Round(13 * Scale);
     private static readonly double RailWidth = Math.Round(DotSize + RailPadH * 2);
@@ -1103,12 +1108,15 @@ public partial class MainWindow : Window
             var acked = IsAcked(session);
             var glyphColor = acked ? "#FF9AA4B2" : StateColor(session.State);
 
+            // Left to right: identity, then the title, then the light pinned to the
+            // right edge so the column of lights never shifts between the views.
             var panel = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
+                Height = RowHeight,
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = Cursors.Hand,
-                Margin = new Thickness(0, 0, Gap, 0),
+                Margin = new Thickness(0, RowGap, 0, RowGap),
                 Tag = session,
                 // Null background is not hit-testable: the whole row would only
                 // react on the exact glyphs and the dot.
@@ -1123,24 +1131,6 @@ public partial class MainWindow : Window
                 ? (session.Id.Length > 8 ? "…" + session.Id[^6..] : session.Id)
                 : session.Title;
 
-            // Right-aligned row, so the order is title, then identity, then the
-            // light last: only the tail survives when the rail is collapsed, and
-            // the light is what has to stay visible.
-            var label = new TextBlock
-            {
-                Text = Truncate(title),
-                FontSize = FontMain,
-                FontWeight = FontWeights.Normal,
-                Foreground = Solid(acked ? "#FFB4BCC8" : "#FFD8DEE9"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, LabelGap, 0),
-            };
-            TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
-            TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
-            panel.Children.Add(label);
-            _reveal.Add(label);
-            label.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
-
             // Identity is carried by the agent's own icon, never by colour:
             // colour belongs to the state.
             var icon = AgentIcon.For(session.Agent);
@@ -1150,7 +1140,6 @@ public partial class MainWindow : Window
                 {
                     Width = DotSize + 3,
                     Height = DotSize + 3,
-                    Margin = new Thickness(0, 0, 5, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                 };
                 frame.Children.Add(new Image
@@ -1172,6 +1161,27 @@ public partial class MainWindow : Window
                 frame.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
             }
 
+            // Width is computed rather than stretched: a StackPanel gives its
+            // children exactly what they ask for, and the light has to land on the
+            // right edge however long the title is.
+            var label = new TextBlock
+            {
+                Text = Truncate(title),
+                FontSize = FontMain,
+                FontWeight = FontWeights.Normal,
+                Foreground = Solid(acked ? "#FFB4BCC8" : "#FFD8DEE9"),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Left,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Width = LabelWidth,
+                Margin = new Thickness(IconGap, 0, LabelGap, 0),
+            };
+            TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
+            TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
+            panel.Children.Add(label);
+            _reveal.Add(label);
+            label.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+
             panel.Children.Add(mark);
             panel.ToolTip = $"{title}\n{session.State}";
             panel.MouseLeftButtonDown += (_, args) =>
@@ -1192,8 +1202,15 @@ public partial class MainWindow : Window
             var railDot = session.State == "running"
                 ? MakeSpinner(DotSize - 2, glyphColor)
                 : MakeDot(DotSize - 1, Solid(glyphColor));
-            railDot.Margin = new Thickness(0, RowGap, 0, RowGap);
-            RailHost.Children.Add(railDot);
+            // Same box as the open row, so the capsule does not change height on hover.
+            var railCell = new Grid
+            {
+                Height = RowHeight,
+                Width = DotSize,
+                Margin = new Thickness(0, RowGap, 0, RowGap),
+            };
+            railCell.Children.Add(railDot);
+            RailHost.Children.Add(railCell);
 
             if (session.State == "waiting")
             {
@@ -1921,6 +1938,7 @@ public partial class MainWindow : Window
                 ? $"{first.ActualWidth:0.#}"
                 : "none";
             string D(FrameworkElement e) => $"{e.GetType().Name}/{e.Visibility}/w{e.ActualWidth:0.#}/h{e.ActualHeight:0.#}";
+
             var parts = string.Join(";", new FrameworkElement[] { PanelHost, RailHost, Lights, Hint, GripBox }
                 .Select(D));
             return $"{{\"panel\":\"{parts}\",\"railKids\":{RailHost.Children.Count},\"panelKids\":{Lights.Children.Count}," +

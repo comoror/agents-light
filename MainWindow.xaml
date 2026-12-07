@@ -25,7 +25,7 @@
              lights, the panel is the full rows. Swapping between them is exact,
              while clipping kept leaving slices of the wrong thing at the edge. -->
         <Grid x:Name="PanelHost" HorizontalAlignment="Right" Visibility="Collapsed">
-          <StackPanel x:Name="Lights" Orientation="Vertical" HorizontalAlignment="Right"/>
+          <StackPanel x:Name="Lights" Orientation="Vertical" HorizontalAlignment="Stretch"/>
         </Grid>
         <StackPanel x:Name="RailHost" Orientation="Vertical" HorizontalAlignment="Right"/>
         <TextBlock x:Name="Hint" Text="" FontSize="13" Foreground="#FF6B7280" TextWrapping="NoWrap"
