@@ -46,15 +46,32 @@ internal static class SelfTest
                 """{"type":"assistant","sessionId":"titled-1","timestamp":"TIMESTAMP","message":{"role":"assistant","stop_reason":"end_turn"}}""",
             });
 
+            // A tool that stops the turn until the human answers: the amber state.
+            Write(Path.Combine(project, "waiting.jsonl"), new[]
+            {
+                """{"type":"last-prompt","lastPrompt":"这个方案可行吗"}""",
+                """{"type":"assistant","sessionId":"wait-1","timestamp":"TIMESTAMP","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"toolu_1","name":"AskUserQuestion"}]}}""",
+            });
+
+            // The same shape, but the tool is an ordinary one that answers itself:
+            // that is work in progress, not a decision owed.
+            Write(Path.Combine(project, "busy.jsonl"), new[]
+            {
+                """{"type":"last-prompt","lastPrompt":"跑一下测试"}""",
+                """{"type":"assistant","sessionId":"busy-1","timestamp":"TIMESTAMP","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"toolu_2","name":"Bash"}]}}""",
+            });
+
             var found = new ClaudeSource(root).Poll().ToDictionary(session => session.Id);
             var failures = 0;
 
             failures += Expect(found, "claude:run-1", "running", "把 parser 重构一下");
             failures += Expect(found, "claude:done-1", "done", "修一下构建失败");
             failures += Expect(found, "claude:titled-1", "done", "重构 parser");
+            failures += Expect(found, "claude:wait-1", "waiting", "这个方案可行吗");
+            failures += Expect(found, "claude:busy-1", "running", "跑一下测试");
 
             Console.WriteLine(failures == 0
-                ? $"ok - {found.Count} sessions parsed (running / done / custom title)"
+                ? $"ok - {found.Count} sessions parsed (running / done / custom title / waiting / busy)"
                 : $"{failures} checks failed");
             return failures == 0 ? 0 : 1;
         }

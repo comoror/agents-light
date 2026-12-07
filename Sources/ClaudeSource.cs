@@ -47,6 +47,9 @@ public sealed class ClaudeSource : IAgentSource
     /// writes nothing at all.</summary>
     private static readonly TimeSpan ToolGrace = TimeSpan.FromSeconds(45);
 
+    /// <summary>A call whose result never arrived is stale, not pending.</summary>
+    private static readonly TimeSpan StaleCall = TimeSpan.FromMinutes(10);
+
     public string Agent => "claude";
 
     public IEnumerable<AgentSession> Poll()
@@ -89,6 +92,8 @@ public sealed class ClaudeSource : IAgentSource
             string lastKind = "";
             string lastStop = "";
             long since = 0;
+            // Tool calls the assistant asked for and no result has answered yet.
+            var pending = new Dictionary<string, string>(StringComparer.Ordinal);
 
             foreach (var line in lines)
             {
@@ -138,6 +143,10 @@ public sealed class ClaudeSource : IAgentSource
                             {
                                 since = parsed.ToUnixTimeMilliseconds();
                             }
+                            if (root.TryGetProperty("message", out var body) && body.TryGetProperty("content", out var blocks) && blocks.ValueKind == JsonValueKind.Array)
+                            {
+                                TrackTools(type, blocks, pending);
+                            }
                             if (root.TryGetProperty("sessionId", out var id) && id.ValueKind == JsonValueKind.String)
                             {
                                 var value = id.GetString();
@@ -161,7 +170,7 @@ public sealed class ClaudeSource : IAgentSource
             }
 
             var age = DateTime.UtcNow - file.LastWriteTimeUtc;
-            var state = Classify(lastKind, lastStop, age);
+            var state = Classify(lastKind, lastStop, age, pending.Values);
 
             return new AgentSession("claude", $"claude:{sessionId}", Shorten(title), state, since);
         }
@@ -172,24 +181,64 @@ public sealed class ClaudeSource : IAgentSource
         }
     }
 
-    private static string Classify(string lastKind, string stopReason, TimeSpan age)
+    /// <summary>
+    /// Tools that stop the turn until the human answers. Mirrors the amber "owes a
+    /// decision" state from the DSH strip: yellow is not "finished", it is "blocked
+    /// on you", and green stays for a turn that simply closed.
+    /// </summary>
+    private static readonly HashSet<string> DecisionTools = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AskUserQuestion",
+        "ExitPlanMode",
+    };
+
+    private static string Classify(string lastKind, string stopReason, TimeSpan age, IEnumerable<string> pendingTools)
     {
         if (lastKind.Length == 0) return "idle";
 
+        // A call that never came back must not pin the light amber forever.
+        var pending = age < StaleCall ? pendingTools.ToArray() : [];
+
+        if (pending.Length > 0)
+        {
+            if (pending.Any(name => DecisionTools.Contains(name))) return "waiting";
+
+            // A tool is running: the transcript grows while it does. Silence means
+            // the tool is done and the terminal is back at the prompt.
+            return age < ToolGrace ? "running" : "done";
+        }
+
         if (lastKind == "assistant")
         {
-            // The turn closed and the CLI is not writing: the human owes nothing to
-            // the terminal until they prompt again.
+            // The turn closed and the CLI is not writing: nothing is owed until the
+            // human prompts again.
             if (stopReason is "end_turn" or "stop_sequence" or "max_tokens") return "done";
-
-            // A tool was requested. While it runs the transcript grows; once it goes
-            // quiet the turn is over and the terminal is back at the prompt - which
-            // is "your turn", not "still working".
             return age < ToolGrace ? "running" : "done";
         }
 
         // A prompt with no answer yet, or anything else fresh, is work in progress.
         return age < BusyGrace ? "running" : "idle";
+    }
+
+    /// <summary>Keeps the set of tool calls still waiting for their result.</summary>
+    private static void TrackTools(string kind, JsonElement blocks, Dictionary<string, string> pending)
+    {
+        foreach (var block in blocks.EnumerateArray())
+        {
+            if (block.ValueKind != JsonValueKind.Object) continue;
+            var blockType = Text(block, "type");
+
+            if (kind == "assistant" && blockType == "tool_use")
+            {
+                var id = Text(block, "id");
+                if (id.Length > 0) pending[id] = Text(block, "name");
+            }
+            else if (kind == "user" && blockType == "tool_result")
+            {
+                var id = Text(block, "tool_use_id");
+                if (id.Length > 0) pending.Remove(id);
+            }
+        }
     }
 
     /// <summary>The transcript can be megabytes; only its last lines describe the present.</summary>
