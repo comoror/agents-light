@@ -14,12 +14,14 @@
             BorderBrush="#26FFFFFF" BorderThickness="1"
             HorizontalAlignment="Right">
       <StackPanel Orientation="Vertical">
-        <StackPanel x:Name="GripBox" Orientation="Horizontal" HorizontalAlignment="Right"
-                    Margin="0,0,2,6" Background="Transparent">
-          <Path x:Name="Grip" Stroke="#59FFFFFF" StrokeThickness="1.7"
-                StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                Data="M0,0 H8 M0,4 H8 M0,8 H8" Width="11" Height="6" Stretch="Uniform"
-                VerticalAlignment="Center"/>
+        <StackPanel x:Name="GripBox" Orientation="Vertical" HorizontalAlignment="Right"
+                    Margin="0,2,0,6" Background="Transparent">
+          <!-- Three separate bars, not one stretched Path: a Path with
+               Stretch=Uniform inside a column that grows spread the grip into a
+               ladder of stray bars down the capsule. -->
+          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#59FFFFFF" Margin="0,1.5,0,0"/>
+          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#59FFFFFF" Margin="0,1.5,0,0"/>
+          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#59FFFFFF" Margin="0,1.5,0,0"/>
         </StackPanel>
         <!-- Two views instead of one clipped view: the rail is a bare column of
              lights, the panel is the full rows. Swapping between them is exact,

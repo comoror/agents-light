@@ -1216,8 +1216,8 @@ public partial class MainWindow : Window
             Lights.Children.Add(panel);
             // The collapsed view: same lights, nothing else.
             var railDot = session.State == "running"
-                ? MakeSpinner(DotSize - 2, glyphColor)
-                : MakeDot(DotSize - 1, Solid(glyphColor));
+                ? MakeSpinner(DotSize - 4, glyphColor)
+                : MakeDot(DotSize - 3, Solid(glyphColor));
             // Same box as the open row, so the capsule does not change height on hover.
             var railCell = new Grid
             {
