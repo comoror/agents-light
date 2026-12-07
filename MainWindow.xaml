@@ -10,7 +10,7 @@
        With AllowsTransparency the unpainted part of the window is click-through,
        so the collapsed strip never blocks what is underneath it. -->
   <Grid x:Name="Root" HorizontalAlignment="Right">
-    <Border x:Name="Shell" Background="#E614161B" CornerRadius="22" Padding="10,9"
+    <Border x:Name="Shell" Background="#FF14161B" CornerRadius="22" Padding="10,9"
             BorderBrush="#26FFFFFF" BorderThickness="1"
             HorizontalAlignment="Right">
       <StackPanel Orientation="Vertical">

@@ -98,6 +98,9 @@ public partial class MainWindow : Window
     private bool _expanded;
     /// <summary>Titles and icons: hidden while collapsed so the rail shows lights only.</summary>
     private readonly List<UIElement> _reveal = new();
+    /// <summary>Row/highlight pairs: hover is polled, not event-driven, because a
+    /// row rebuilt under a stationary pointer never receives MouseEnter.</summary>
+    private readonly List<Grid> _rows = new();
     private DispatcherTimer? _collapseTimer;
     private bool _soundEnabled;
     private DateTime _lastSoundAt = DateTime.MinValue;
@@ -1098,6 +1101,7 @@ public partial class MainWindow : Window
         Lights.Children.Clear();
         RailHost.Children.Clear();
         _reveal.Clear();
+        _rows.Clear();
 
         var ordered = OrderedSessions();
 
@@ -1128,6 +1132,8 @@ public partial class MainWindow : Window
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _rows.Add(panel);
 
             // Same size as the collapsed rail: the light must not grow when the
             // panel opens.
@@ -1209,7 +1215,6 @@ public partial class MainWindow : Window
 
             Grid.SetColumn(mark, 2);
             panel.Children.Add(mark);
-            panel.ToolTip = $"{title}\n{session.State}";
             panel.MouseLeftButtonDown += (_, args) =>
             {
                 args.Handled = true;
@@ -1302,6 +1307,34 @@ public partial class MainWindow : Window
     /// complete picture, not a delta, so the local set is rebuilt every time -
     /// that is what makes a closed agent's lights disappear without bookkeeping.
     /// </summary>
+    /// <summary>
+    /// Paints the row under the pointer. Polled rather than driven by MouseEnter:
+    /// rows are rebuilt whenever a Session changes, and a row that appears under a
+    /// stationary pointer never gets an enter event.
+    /// </summary>
+    private void RefreshRowHover()
+    {
+        // Position-based, not IsMouseOver: a layered, click-through window does not
+        // reliably deliver enter/leave to children, but the cursor position is
+        // always readable.
+        var pointer = Mouse.GetPosition(Lights);
+        var inside = _expanded
+                     && pointer.X >= 0 && pointer.X <= Lights.ActualWidth
+                     && pointer.Y >= 0 && pointer.Y <= Lights.ActualHeight;
+
+        foreach (var row in _rows)
+        {
+            var hovered = false;
+            if (inside)
+            {
+                var top = row.TranslatePoint(new Point(0, 0), Lights).Y;
+                hovered = pointer.Y >= top && pointer.Y <= top + row.ActualHeight;
+            }
+            var wanted = hovered ? Solid("#1FFFFFFF") : Brushes.Transparent;
+            if (!ReferenceEquals(row.Background, wanted)) row.Background = wanted;
+        }
+    }
+
     private void PollSources()
     {
         if (_sources.Length == 0) return;
@@ -1356,6 +1389,7 @@ public partial class MainWindow : Window
         }
 
         PollSources();
+        RefreshRowHover();
 
         var signature = string.Join("|", AllSessions()
             .OrderBy(session => session.Id, StringComparer.Ordinal)
