@@ -1266,7 +1266,9 @@ public partial class MainWindow : Window
         var connected = (_lastPush != DateTime.MinValue
                          && (DateTime.UtcNow - _lastPush).TotalSeconds < 6)
                         || _localSessions.Count > 0;
-        var target = !connected ? 0.55 : _hovered ? 1.0 : 0.60;
+        // Resting translucency is what let text behind the capsule show through as
+        // a ladder of dashes. 0.90 keeps it unobtrusive without ghosting.
+        var target = !connected ? 0.75 : _hovered ? 1.0 : 0.90;
         if (Math.Abs(target - _opacityTarget) < 0.001) return;
         _opacityTarget = target;
         Shell.BeginAnimation(OpacityProperty, new DoubleAnimation(target, TimeSpan.FromMilliseconds(140)));
