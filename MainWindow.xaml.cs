@@ -1254,6 +1254,9 @@ public partial class MainWindow : Window
                 TextAlignment = TextAlignment.Left,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(IconGap, 0, LabelGap, 0),
+                // Chinese glyphs sit low in their line box, measured half a pixel
+                // below the icon's centre, and the eye reads that as misaligned.
+                RenderTransform = new TranslateTransform(0, -1),
             };
             TextOptions.SetTextFormattingMode(label, TextFormattingMode.Display);
             TextOptions.SetTextRenderingMode(label, TextRenderingMode.Grayscale);
