@@ -1199,18 +1199,18 @@ public partial class MainWindow : Window
                 FrameworkElement chip;
                 if (session.Agent == "claude")
                 {
-                    var green = MakeClaudeCodeMark(DotSize + 4, acked);
-                    ((Grid)((Border)green).Child).Children.Add(MakeConsoleBadge(DotSize * 0.5));
+                    var green = MakeClaudeCodeMark(DotSize, acked);
+                    ((Grid)((Border)green).Child).Children.Add(MakeConsoleBadge(DotSize * 0.44));
                     chip = green;
                 }
                 else
                 {
-                    var box = new Grid { Width = DotSize + 4, Height = DotSize + 4 };
+                    var box = new Grid { Width = DotSize, Height = DotSize };
                     if (icon is not null)
                     {
                         box.Children.Add(new Image
                         {
-                            Margin = new Thickness(2.5),
+                            Margin = new Thickness(1.5),
                             Source = icon,
                             Stretch = Stretch.Uniform,
                             Opacity = acked ? 0.55 : 0.95,
