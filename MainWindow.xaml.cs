@@ -48,15 +48,15 @@ public partial class MainWindow : Window
     // keeps the wider size at all times so opening does not have to move it.
     /// <summary>Collapsed rail: just wide enough for one light, so nothing else shows.</summary>
     private static readonly double ExpandedWidth = Math.Round(360 * Scale);
-    private static readonly double RowGap = Math.Round(11 * Scale);
+    private static readonly double RowGap = Math.Round(3 * Scale);
     /// <summary>Same height in both views, so the capsule never jumps on hover.</summary>
-    private static readonly double RowHeight = Math.Round(24 * Scale);
+    private static readonly double RowHeight = Math.Round(DotSize + 6 * Scale);
     private static readonly double IconGap = Math.Round(8 * Scale);
     /// <summary>Title column width: panel minus icon, light and gaps.</summary>
     private static readonly double LabelWidth = Math.Round(ExpandedWidth - 24 * Scale - (DotSize + 3) - DotSize - 24 * Scale);
     /// <summary>The rail hugs its lights; the wide padding is for the open panel.</summary>
     private static readonly double RailPadH = Math.Round(13 * Scale);
-    private static readonly double RailWidth = Math.Round(DotSize + RailPadH * 2);
+    private static readonly double RailWidth = Math.Round(DotSize + RailPadH * 2 + 4);
     private static readonly double RightMargin = Math.Round(6 * Scale);
     private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(160);
     private static readonly double PanelWidth = Math.Round(ExpandedWidth - 24 * Scale);
@@ -1134,7 +1134,6 @@ public partial class MainWindow : Window
             // Identity is carried by the agent's own icon, never by colour:
             // colour belongs to the state.
             var icon = AgentIcon.For(session.Agent);
-            if (icon is not null)
             {
                 var frame = new Grid
                 {
@@ -1142,12 +1141,29 @@ public partial class MainWindow : Window
                     Height = DotSize + 3,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
-                frame.Children.Add(new Image
+                if (icon is not null)
                 {
-                    Source = icon,
-                    Stretch = Stretch.Uniform,
-                    Opacity = acked ? 0.55 : 0.95,
-                });
+                    frame.Children.Add(new Image
+                    {
+                        Source = icon,
+                        Stretch = Stretch.Uniform,
+                        Opacity = acked ? 0.55 : 0.95,
+                    });
+                }
+                else
+                {
+                    // No icon to read (agent not installed, or the lookup was
+                    // refused): a letter still says which agent this is.
+                    frame.Children.Add(new TextBlock
+                    {
+                        Text = session.Agent.Length > 0 ? session.Agent[..1].ToUpperInvariant() : "?",
+                        FontSize = DotSize * 0.78,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = Solid(acked ? "#FF8B94A3" : "#FFC9D1DC"),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    });
+                }
 
                 // A CLI agent would otherwise look exactly like the desktop app
                 // of the same brand: Claude Code and Claude share a mark.
