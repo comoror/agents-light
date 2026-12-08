@@ -2048,7 +2048,11 @@ public partial class MainWindow : Window
                         _asks[$"claude:{sessionId}"] = DateTime.UtcNow;
                         _signature = "";
                     }
-                    else if (kind is "elicitation_complete" or "elicitation_response" or "idle_prompt")
+                    // idle_prompt deliberately does not clear: Claude fires it when the
+                    // session has been quiet, which includes the case where the terminal
+                    // is sitting on a permission prompt waiting for the human. Clearing
+                    // there would put the light out exactly when it matters.
+                    else if (kind is "elicitation_complete" or "elicitation_response")
                     {
                         if (_asks.Remove($"claude:{sessionId}")) _signature = "";
                     }

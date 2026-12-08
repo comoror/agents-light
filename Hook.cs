@@ -17,6 +17,7 @@ internal static class Hook
     public static int Run()
     {
         Trace("start");
+        Log.Write("hook: process started");
         try
         {
             // Console.In is not wired up in a GUI-subsystem executable: the process
