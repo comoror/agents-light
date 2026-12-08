@@ -88,6 +88,8 @@ public sealed class ClaudeSource : IAgentSource
             if (lines.Count == 0) return null;
 
             string sessionId = Path.GetFileNameWithoutExtension(file.Name);
+            string cwd = "";
+            string aiTitle = "";
             string title = "";
             string lastKind = "";
             string lastStop = "";
@@ -107,6 +109,10 @@ public sealed class ClaudeSource : IAgentSource
                     if (root.ValueKind != JsonValueKind.Object) continue;
 
                     var type = Text(root, "type");
+
+                    // Every record carries it; the newest is the current directory.
+                    var here = Text(root, "cwd");
+                    if (here.Length > 0) cwd = here;
 
                     // A user-given name wins over everything else.
                     var custom = Text(root, "customTitle");
@@ -154,6 +160,11 @@ public sealed class ClaudeSource : IAgentSource
                             }
                             break;
 
+                        case "ai-title":
+                            var generated = Text(root, "aiTitle");
+                            if (generated.Length > 0) aiTitle = generated;
+                            break;
+
                         case "last-prompt":
                             if (title.Length == 0) title = Text(root, "lastPrompt");
                             break;
@@ -172,7 +183,11 @@ public sealed class ClaudeSource : IAgentSource
             var age = DateTime.UtcNow - file.LastWriteTimeUtc;
             var state = Classify(lastKind, lastStop, age, pending.Values);
 
-            return new AgentSession("claude", $"claude:{sessionId}", Shorten(title), state, since);
+            return new AgentSession("claude", $"claude:{sessionId}", Shorten(title), state, since)
+            {
+                Cwd = cwd,
+                WindowTitle = aiTitle,
+            };
         }
         catch
         {

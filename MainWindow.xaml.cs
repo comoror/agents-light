@@ -77,6 +77,10 @@ public partial class MainWindow : Window
         /// <summary>Which agent produced this Session: "dsh" or a source's Agent id.</summary>
         public string Agent = "dsh";
         public long Since;
+        /// <summary>Where the agent was working; empty when unknown.</summary>
+        public string Cwd = "";
+        /// <summary>Name the agent writes into the window title; used to find it.</summary>
+        public string WindowTitle = "";
         /// <summary>Arrival order, so a lane never moves once it is on screen.</summary>
         public long FirstSeen;
     }
@@ -1136,6 +1140,8 @@ public partial class MainWindow : Window
             State = "waiting",
             Agent = session.Agent,
             Since = session.Since,
+            Cwd = session.Cwd,
+            WindowTitle = session.WindowTitle,
             FirstSeen = session.FirstSeen,
         };
     }
@@ -1323,8 +1329,16 @@ public partial class MainWindow : Window
                 _pending = target.Id;
                 _acked[target.Id] = Key(target);
                 _signature = "";
-                FocusDsh();
-                LogFocus($"trace {_focusTrace}");
+                if (target.Agent == "dsh")
+                {
+                    FocusDsh();
+                    LogFocus($"trace {_focusTrace}");
+                }
+                else
+                {
+                    var outcome = SessionOpener.Open(target.Id, target.WindowTitle, target.Title, target.Cwd);
+                    Log.Write($"click {target.Id}: {outcome}");
+                }
             };
 
             Lights.Children.Add(panel);
@@ -1482,6 +1496,8 @@ public partial class MainWindow : Window
                     State = session.State,
                     Agent = session.Agent,
                     Since = session.Since,
+                    Cwd = session.Cwd,
+                    WindowTitle = session.WindowTitle,
                     FirstSeen = firstSeen,
                 };
             }
@@ -2219,6 +2235,8 @@ public partial class MainWindow : Window
                 id = session.Id,
                 agent = session.Agent,
                 title = session.Title,
+                cwd = session.Cwd,
+                windowTitle = session.WindowTitle,
                 state = session.State,
                 since = session.Since,
                 muted = IsAcked(session),
