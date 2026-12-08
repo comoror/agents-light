@@ -1280,12 +1280,16 @@ public partial class MainWindow : Window
                                 Background = Solid(acked ? "#D9FFFFFF" : "#FFFFFFFF"),
                             });
 
-                            box.Children.Add(new System.Windows.Shapes.Rectangle
+                            var silhouette = new System.Windows.Shapes.Rectangle
                             {
-                                Margin = new Thickness(2),
+                                Margin = new Thickness(DotSize * 0.02),
                                 Fill = Solid(acked ? "#A6000000" : "#FF000000"),
                                 OpacityMask = new ImageBrush(icon) { Stretch = Stretch.Uniform },
-                            });
+                            };
+                            // The source is a 256 pixel shell icon; without this the brush
+                            // samples it bilinearly and the thin strokes smear together.
+                            RenderOptions.SetBitmapScalingMode(silhouette, BitmapScalingMode.HighQuality);
+                            box.Children.Add(silhouette);
                         }
                         else
                         {

@@ -220,6 +220,39 @@ internal static class AgentIcon
         }
     }
 
+    /// <summary>The same icon from the shell's 256 pixel image list, when it exists.</summary>
+    private static ImageSource? FromImageList(string path)
+    {
+        try
+        {
+            var info = new ShellFileInfo();
+            var result = SHGetFileInfo(path, 0, ref info, (uint)Marshal.SizeOf<ShellFileInfo>(),
+                ShellIcon | ShellSysIconIndex);
+            if (result == IntPtr.Zero) return null;
+
+            var iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"); // IImageList
+            if (SHGetImageList(ShellImageListJumbo, ref iid, out var list) != 0 || list == IntPtr.Zero) return null;
+
+            var handle = ImageList_GetIcon(list, info.Index, ImageListNormal);
+            if (handle == IntPtr.Zero) return null;
+
+            try
+            {
+                var source = Imaging.CreateBitmapSourceFromHIcon(
+                    handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                return source;
+            }
+            finally
+            {
+                DestroyIcon(handle);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
     /// <summary>The icon Windows shows for this file, whatever kind of app it is.</summary>
     private static ImageSource? FromShell(string path)
     {
@@ -256,6 +289,15 @@ internal static class AgentIcon
     }
 
     private const uint ShellIcon = 0x00000100;
+    private const uint ShellSysIconIndex = 0x000004000;
+    private const int ShellImageListJumbo = 0x4;
+    private const uint ImageListNormal = 0x0;
+
+    [DllImport("shell32.dll")]
+    private static extern int SHGetImageList(int list, ref Guid iid, out IntPtr images);
+
+    [DllImport("comctl32.dll", EntryPoint = "ImageList_GetIcon")]
+    private static extern IntPtr ImageList_GetIcon(IntPtr list, int index, uint flags);
     private const uint ShellLargeIcon = 0x00000000;
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
