@@ -99,11 +99,15 @@ public partial class MainWindow : Window
         var codexRoot = Environment.GetEnvironmentVariable("AGENTS_LIGHT_CODEX_ROOT");
         var codex = string.IsNullOrWhiteSpace(codexRoot) ? new CodexSource() : new CodexSource(codexRoot);
 
+        var mimoApi = Environment.GetEnvironmentVariable("AGENTS_LIGHT_MIMO_API");
+        var mimo = string.IsNullOrWhiteSpace(mimoApi) ? new MimoSource() : new MimoSource(mimoApi);
+
         // Said out loud on every start: a leftover override once made the strip show
         // fixture Sessions for an hour while a real one was running.
         Console.Error.WriteLine($"claude source: {claude.Root}");
         Console.Error.WriteLine($"codex source: {codex.Root}");
-        return [claude, codex];
+        Console.Error.WriteLine($"mimo source: {mimo.Root}");
+        return [claude, codex, mimo];
     }
     private readonly Dictionary<string, string> _acked = new();
 
@@ -1293,6 +1297,27 @@ public partial class MainWindow : Window
                             RenderOptions.SetBitmapScalingMode(glyph, BitmapScalingMode.HighQuality);
                             box.Children.Add(glyph);
                         }
+                        else if (session.Agent == "mimo" && AgentIcon.Glyph(session.Agent) is { } marks)
+                        {
+                            // MiMo's app icon is a dark tile with pale marks, which reads
+                            // as one dark blob on this capsule. Only the marks are kept,
+                            // as solid black on a white tile of the same shape.
+                            box.Children.Add(new Border
+                            {
+                                CornerRadius = new CornerRadius(DotSize * 0.28),
+                                Background = Solid(acked ? "#D9FFFFFF" : "#FFFFFFFF"),
+                            });
+
+                            var mimoMark = new Image
+                            {
+                                Margin = new Thickness(DotSize * 0.16),
+                                Source = marks,
+                                Stretch = Stretch.Uniform,
+                                Opacity = acked ? 0.6 : 1.0,
+                            };
+                            RenderOptions.SetBitmapScalingMode(mimoMark, BitmapScalingMode.HighQuality);
+                            box.Children.Add(mimoMark);
+                        }
                         else
                         {
                             box.Children.Add(new Image
@@ -2365,6 +2390,7 @@ public partial class MainWindow : Window
             {
                 ClaudeSource claude => claude.Root,
                 CodexSource codex => codex.Root,
+                MimoSource mimo => mimo.Root,
                 _ => "",
             },
         }).ToList();

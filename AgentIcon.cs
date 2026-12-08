@@ -170,6 +170,7 @@ internal static class AgentIcon
             report.AppendLine($"    shell={shell} extract={native}");
         }
         report.AppendLine($"  resolved: {(For(agent) is not null ? "yes" : "no")}");
+        report.AppendLine($"  kind: {For(agent)?.GetType().Name ?? "null"}");
         return report.ToString();
     }
 
@@ -297,6 +298,69 @@ internal static class AgentIcon
         {
             return null;
         }
+    }
+    /// <summary>
+    /// The same icon with its colours inverted and its transparency kept.
+    ///
+    /// MiMo ships a black tile with pale marks, which on a dark capsule reads as one
+    /// dark blob. Inverting turns it into a pale tile with dark marks while keeping the
+    /// rounded shape the icon was drawn with, so it needs no separate backing plate.
+    /// </summary>
+    /// </summary>
+    public static ImageSource? Glyph(string agent)
+    {
+        if (For(agent) is not BitmapSource source) return null;
+
+        try
+        {
+            var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            var stride = converted.PixelWidth * 4;
+            var pixels = new byte[stride * converted.PixelHeight];
+            converted.CopyPixels(pixels, stride, 0);
+
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                var alpha = pixels[i + 3] / 255.0;
+                var brightness = (0.114 * pixels[i] + 0.587 * pixels[i + 1] + 0.299 * pixels[i + 2]) / 255.0;
+                pixels[i] = 0;
+                pixels[i + 1] = 0;
+                pixels[i + 2] = 0;
+                pixels[i + 3] = (byte)Math.Clamp(brightness * alpha * 255.0, 0, 255);
+            }
+
+            var glyph = BitmapSource.Create(
+                converted.PixelWidth, converted.PixelHeight, converted.DpiX, converted.DpiY,
+                PixelFormats.Bgra32, null, pixels, stride);
+            glyph.Freeze();
+            return glyph;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+    /// <summary>The smallest rectangle that still contains a visible pixel.</summary>
+    private static System.Windows.Int32Rect? Visible(byte[] pixels, int stride, int width, int height)
+    {
+        var left = width;
+        var top = height;
+        var right = -1;
+        var bottom = -1;
+
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                if (pixels[y * stride + x * 4 + 3] < 8) continue;
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                if (y > bottom) bottom = y;
+            }
+        }
+
+        if (right < 0) return null;
+        return new System.Windows.Int32Rect(left, top, right - left + 1, bottom - top + 1);
     }
     /// <summary>The icon Windows shows for this file, whatever kind of app it is.</summary>
     private static ImageSource? FromShell(string path)

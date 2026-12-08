@@ -15,14 +15,17 @@ internal static class Probe
 {
     public static int Run(string root)
     {
-        if (!Directory.Exists(root))
+        var isMimo = root.Contains("desktop-api", StringComparison.OrdinalIgnoreCase);
+
+        if (!isMimo && !Directory.Exists(root))
         {
             Console.WriteLine($"no such directory: {root}");
             return 2;
         }
 
-        var isCodex = root.Contains("codex", StringComparison.OrdinalIgnoreCase);
-        IAgentSource source = isCodex ? new CodexSource(root) : new ClaudeSource(root);
+        IAgentSource source = isMimo ? new MimoSource(root)
+            : root.Contains("codex", StringComparison.OrdinalIgnoreCase) ? new CodexSource(root)
+            : new ClaudeSource(root);
         var sessions = source.Poll()
             .Select(session => new
             {
