@@ -1641,7 +1641,11 @@ public partial class MainWindow : Window
 
         var signature = string.Join("|", AllSessions()
             .OrderBy(session => session.Id, StringComparer.Ordinal)
-            .Select(session => $"{session.Id}:{session.State}:{session.Title}:{session.Since}"));
+            // Since is deliberately left out: it changes on every update and nothing
+            // draws it. Including it rebuilt the rows continuously, and each rebuild
+            // started the running spinner's animation from zero - which looks exactly
+            // like a spinner that is not spinning.
+            .Select(session => $"{session.Id}:{session.State}:{session.Title}"));
         ApplyOpacity();
         if (signature == _signature) return;
         _signature = signature;

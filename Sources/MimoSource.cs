@@ -192,9 +192,12 @@ internal sealed class MimoSource : IAgentSource
 
             if (completed > 0) return "done";
 
-            // Still writing. A tool call that has not come back is either running or
-            // waiting for a permission answer; the difference is in the tool's status.
-            return Pending(last) ? "waiting" : "running";
+            // Still writing. A tool call that has not come back is either working or
+            // waiting on the human, and the tool's name is what tells them apart: bash
+            // is work in progress, question is the agent holding the floor for an answer.
+            var pending = PendingTool(last);
+            if (pending.Length == 0) return "running";
+            return Asks(pending) ? "waiting" : "running";
         }
         catch
         {
@@ -202,10 +205,10 @@ internal sealed class MimoSource : IAgentSource
         }
     }
 
-    /// <summary>True when the message holds a tool call that has not finished.</summary>
-    private static bool Pending(JsonElement message)
+    /// <summary>The name of a tool call that has not finished, if there is one.</summary>
+    private static string PendingTool(JsonElement message)
     {
-        if (!message.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array) return false;
+        if (!message.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array) return "";
 
         foreach (var part in parts.EnumerateArray())
         {
@@ -214,11 +217,15 @@ internal sealed class MimoSource : IAgentSource
 
             var status = Text(state, "status");
             if (status is "completed" or "error" or "cancelled") continue;
-            return true;
+            return Text(part, "tool");
         }
 
-        return false;
+        return "";
     }
+
+    /// <summary>Tools that exist to put a question to the human, rather than to work.</summary>
+    private static bool Asks(string tool) =>
+        tool is "question" or "permission" or "approval";
 
     /// <summary>The port and token the desktop app last published, if it is still running.</summary>
     private (int Port, string Token, bool Alive) Endpoint()
