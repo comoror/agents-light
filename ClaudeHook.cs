@@ -84,7 +84,7 @@ internal static class ClaudeHook
         }
         catch (Exception error)
         {
-            return $"写入失败：{error.Message}";
+            return $"写入失败：{error.Message}\n如果本程序是从脚本或自动化工具启动的，它可能没有写用户目录的权限。请关闭后从资源管理器正常启动，再试一次。";
         }
     }
 

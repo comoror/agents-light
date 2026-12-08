@@ -236,6 +236,9 @@ public partial class MainWindow : Window
             ContextMenu.PlacementTarget = this;
             ContextMenu.IsOpen = true;
         };
+        // The settings are one right-click away: the strip has no menu bar, and a
+        // gear on a twenty pixel capsule would be worse than a context menu.
+        Shell.MouseRightButtonUp += (_, _) => OpenSettings();
         MouseEnter += (_, _) => { _hovered = true; ApplyOpacity(); };
         MouseLeave += (_, _) => { _hovered = false; ApplyOpacity(); };
         SourceInitialized += (_, _) => HardenChrome();
@@ -1385,6 +1388,21 @@ public partial class MainWindow : Window
     /// compete with whatever is underneath; pointing at it makes it solid. A
     /// dead Host still dims hard, because that state must read as "no data".
     /// </summary>
+    private SettingsWindow? _settings;
+
+    /// <summary>A second settings window would let two copies of the same edit race.</summary>
+    private void OpenSettings()
+    {
+        if (_settings is not null)
+        {
+            _settings.Activate();
+            return;
+        }
+
+        _settings = new SettingsWindow();
+        _settings.Closed += (_, _) => _settings = null;
+        _settings.Show();
+    }
     private void ApplyOpacity()
     {
         // Sessions can come from the Host or from a local source; either way there
