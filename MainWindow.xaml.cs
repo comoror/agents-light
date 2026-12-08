@@ -1676,10 +1676,31 @@ public partial class MainWindow : Window
         _collapseTimer.Start();
     }
 
+    /// <summary>True when the pointer is physically on the visible capsule.</summary>
+    private bool CursorOverCapsule()
+    {
+        try
+        {
+            if (!GetCursorPos(out var cursor)) return false;
+
+            var origin = Shell.PointToScreen(new Point(0, 0));
+            var corner = Shell.PointToScreen(new Point(Shell.ActualWidth, Shell.ActualHeight));
+            return cursor.X >= origin.X && cursor.X <= corner.X
+                && cursor.Y >= origin.Y && cursor.Y <= corner.Y;
+        }
+        catch
+        {
+            return false;
+        }
+    }
     private void OnCollapseTick(object? sender, EventArgs e)
     {
         _collapseTimer?.Stop();
-        if (IsMouseOver) return;
+
+        // IsMouseOver goes false for a moment whenever the rows are rebuilt, and a click
+        // rebuilds them; the pointer's real position decides instead. A strip that folds
+        // itself up under the cursor reads as the click having closed it.
+        if (IsMouseOver || CursorOverCapsule()) return;
         _expanded = false;
         PanelHost.Visibility = Visibility.Collapsed;
         RailHost.Visibility = Visibility.Visible;
@@ -1781,6 +1802,8 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint attach, uint attachTo, bool doAttach);
     [DllImport("user32.dll")] private static extern void SwitchToThisWindow(IntPtr hWnd, bool altTab);
     [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+    [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X; public int Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     private static readonly IntPtr HwndTop = new(0);
     private static readonly IntPtr HwndNoTopmost = new(-2);
@@ -2199,7 +2222,11 @@ public partial class MainWindow : Window
                     ? idElement.GetString() ?? ""
                     : "";
 
-                var agent = eventName.Length > 0 ? "codex" : "claude";
+                // Claude sends hook_event_name too (it is always "Notification"), so the
+                // notification_type decides first and only a missing one means Codex.
+                // Getting this backwards filed Claude's prompts under codex: and the
+                // light never came on.
+                var agent = notification.Length > 0 ? "claude" : "codex";
                 var kind = notification.Length > 0 ? notification : eventName;
 
                 if (sessionId.Length > 0)

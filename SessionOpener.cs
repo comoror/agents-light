@@ -9,17 +9,25 @@ namespace AgentsLight;
 /// <summary>
 /// Takes a click on a Session to the conversation it describes.
 ///
-/// Preferring to raise an existing window over starting a new one matters: Claude
-/// Code writes the conversation title into the terminal title, so the window that is
-/// already showing that conversation is the right target. Resuming is the fallback
-/// for a conversation whose terminal has been closed, and it is deliberately the
-/// second choice - resuming a session that is still open elsewhere would leave two
-/// views of one conversation.
+/// Each agent names its windows differently and offers a different way back, so the
+/// agent is chosen first and the behaviour follows from it.
+///
+/// The rule that holds for all three: raise a window that is already showing the thing
+/// rather than starting a second one. Only when nothing is open is something started,
+/// because a click that quietly begins a new process in the background is worse than a
+/// click that does nothing.
 /// </summary>
 internal static class SessionOpener
 {
     /// <summary>Returns a short description of what happened, for the log.</summary>
     public static string Open(string id, string windowName, string title, string cwd)
+    {
+        if (id.StartsWith("mimo:", StringComparison.Ordinal)) return OpenMiMo();
+        if (id.StartsWith("codex:", StringComparison.Ordinal)) return OpenCodex(id["codex:".Length..], title, cwd);
+        return OpenClaude(id, windowName, title, cwd);
+    }
+
+    private static string OpenClaude(string id, string windowName, string title, string cwd)
     {
         // The terminal title is the generated name, not the prompt, so it is tried
         // first; the prompt is the fallback for a session whose name is not written.
@@ -31,7 +39,64 @@ internal static class SessionOpener
         {
             return $"focused window '{byPrompt}'";
         }
-        return Resume(id, cwd);
+
+        var sessionId = id.StartsWith("claude:", StringComparison.Ordinal) ? id["claude:".Length..] : "";
+        if (sessionId.Length == 0) return "not a resumable session";
+        return Resume("claude", sessionId, cwd);
+    }
+
+    private static string OpenCodex(string sessionId, string title, string cwd)
+    {
+        // A Codex window is titled with its working directory - "⠋ codex-perm" while it
+        // works, "! Action Required | codex-perm" while it waits - not with the
+        // conversation's name, so the directory is what can be matched.
+        var directory = cwd.Length > 0 ? Path.GetFileName(cwd.TrimEnd('\\')) : "";
+        if (directory.Length > 0 && TryFocus(directory, 3, out var byDirectory))
+        {
+            return $"focused window '{byDirectory}'";
+        }
+        if (title.Length > 0 && TryFocus(title, 8, out var byTitle))
+        {
+            return $"focused window '{byTitle}'";
+        }
+
+        return Resume("codex", sessionId, cwd);
+    }
+
+    private static string OpenMiMo()
+    {
+        // MiMo Desktop is a single window holding its own list of conversations: there is
+        // no per-session window to raise, so the honest action is to raise the window and
+        // leave the choice inside it.
+        if (FocusProcess("Xiaomi MiMo")) return "focused MiMo Desktop";
+
+        var exe = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Programs", "Xiaomi MiMo", "Xiaomi MiMo.exe");
+
+        if (File.Exists(exe) && TryStart(exe, "")) return "started MiMo Desktop";
+        return "MiMo Desktop not running";
+    }
+
+    /// <summary>Brings the main window of a running process forward.</summary>
+    private static bool FocusProcess(string processName)
+    {
+        try
+        {
+            foreach (var process in Process.GetProcessesByName(processName))
+            {
+                var handle = process.MainWindowHandle;
+                if (handle == IntPtr.Zero) continue;
+                if (IsIconic(handle)) ShowWindow(handle, ShowWindowRestore);
+                SetForegroundWindow(handle);
+                return true;
+            }
+        }
+        catch
+        {
+            // Fall through: the caller has another option.
+        }
+        return false;
     }
 
     private static bool TryFocus(string sessionTitle, int minimumShare, out string windowTitle)
@@ -73,23 +138,19 @@ internal static class SessionOpener
         return true;
     }
 
-    private static string Resume(string id, string cwd)
+    /// <summary>Reopens a conversation whose terminal has been closed.</summary>
+    private static string Resume(string agent, string sessionId, string cwd)
     {
-        var sessionId = id.StartsWith("claude:", StringComparison.Ordinal)
-            ? id["claude:".Length..]
-            : "";
-        if (sessionId.Length == 0) return "not a resumable session";
-
         var directory = cwd.Length > 0 && Directory.Exists(cwd)
             ? cwd
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-        var command = $"claude --resume {sessionId}";
+        var command = $"{agent} resume {sessionId}";
 
         // Windows Terminal is the common host and opens straight into the directory.
         // Its absence is not an error: cmd does the same job with one more window.
-        if (TryStart("wt.exe", $"-d \"{directory}\" cmd /k \"{command}\"")) return $"resumed in a new tab ({directory})";
-        if (TryStart("cmd.exe", $"/c start \"\" cmd /k \"cd /d \"{directory}\" && {command}\"")) return $"resumed in a new console ({directory})";
+        if (TryStart("wt.exe", $"-d \"{directory}\" cmd /k \"{command}\"")) return $"{agent} resumed in a new tab ({directory})";
+        if (TryStart("cmd.exe", $"/c start \"\" cmd /k \"cd /d \"{directory}\" && {command}\"")) return $"{agent} resumed in a new console ({directory})";
         return "could not start a terminal";
     }
 
