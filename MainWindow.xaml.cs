@@ -1297,26 +1297,20 @@ public partial class MainWindow : Window
                             RenderOptions.SetBitmapScalingMode(glyph, BitmapScalingMode.HighQuality);
                             box.Children.Add(glyph);
                         }
-                        else if (session.Agent == "mimo" && AgentIcon.Glyph(session.Agent) is { } marks)
+                        else if (session.Agent == "mimo" && AgentIcon.Inverted(session.Agent) is { } light)
                         {
-                            // MiMo's app icon is a dark tile with pale marks, which reads
-                            // as one dark blob on this capsule. Only the marks are kept,
-                            // as solid black on a white tile of the same shape.
-                            box.Children.Add(new Border
+                            // Its own icon, inverted: the black tile with pale marks
+                            // becomes a white tile with dark marks, corners and spacing
+                            // intact.
+                            var lightMark = new Image
                             {
-                                CornerRadius = new CornerRadius(DotSize * 0.28),
-                                Background = Solid(acked ? "#D9FFFFFF" : "#FFFFFFFF"),
-                            });
-
-                            var mimoMark = new Image
-                            {
-                                Margin = new Thickness(DotSize * 0.16),
-                                Source = marks,
+                                Margin = new Thickness(1.5),
+                                Source = light,
                                 Stretch = Stretch.Uniform,
                                 Opacity = acked ? 0.6 : 1.0,
                             };
-                            RenderOptions.SetBitmapScalingMode(mimoMark, BitmapScalingMode.HighQuality);
-                            box.Children.Add(mimoMark);
+                            RenderOptions.SetBitmapScalingMode(lightMark, BitmapScalingMode.HighQuality);
+                            box.Children.Add(lightMark);
                         }
                         else
                         {

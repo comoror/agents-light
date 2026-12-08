@@ -307,6 +307,83 @@ internal static class AgentIcon
     /// rounded shape the icon was drawn with, so it needs no separate backing plate.
     /// </summary>
     /// </summary>
+    /// <summary>
+    /// The icon with its colours inverted, keeping its own shape.
+    ///
+    /// MiMo's mark is a black tile with pale symbols, which on a dark capsule reads as
+    /// one dark blob. Inverting makes it a pale tile with dark symbols and keeps the
+    /// rounded corners and spacing the icon was drawn with.
+    ///
+    /// A plain inversion is not enough: the original tile is not quite black, so it
+    /// comes back as grey. The result is stretched to the full range instead, which is
+    /// what makes the tile white and the symbols black rather than two shades of grey.
+    /// </summary>
+    public static ImageSource? Inverted(string agent)
+    {
+        if (For(agent) is not BitmapSource source) return null;
+
+        try
+        {
+            var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            var stride = converted.PixelWidth * 4;
+            var pixels = new byte[stride * converted.PixelHeight];
+            converted.CopyPixels(pixels, stride, 0);
+
+            // Hardy little histogram over the bright pixels only: the transparent margin
+            // around the tile would otherwise drag both ends towards zero.
+            var histogram = new int[256];
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                if (pixels[i + 3] < 8) continue;
+                var luma = (int)(0.114 * pixels[i] + 0.587 * pixels[i + 1] + 0.299 * pixels[i + 2]);
+                histogram[luma]++;
+            }
+
+            var total = histogram.Sum();
+            if (total == 0) return null;
+
+            var low = Percentile(histogram, total, 0.02);
+            var high = Percentile(histogram, total, 0.98);
+            if (high - low < 24) high = Math.Min(255, low + 24); // flat icon: leave it alone
+
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = Stretch(pixels[i], low, high);
+                pixels[i + 1] = Stretch(pixels[i + 1], low, high);
+                pixels[i + 2] = Stretch(pixels[i + 2], low, high);
+            }
+
+            var inverted = BitmapSource.Create(
+                converted.PixelWidth, converted.PixelHeight, converted.DpiX, converted.DpiY,
+                PixelFormats.Bgra32, null, pixels, stride);
+            inverted.Freeze();
+            return inverted;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Invert one channel and stretch it so that low becomes black, high white.</summary>
+    private static byte Stretch(byte value, int low, int high)
+    {
+        var level = (255 - value - low) * 255.0 / (high - low);
+        return (byte)Math.Clamp(level, 0, 255);
+    }
+
+    /// <summary>The luminance at which the given share of the pixels is below it.</summary>
+    private static int Percentile(int[] histogram, int total, double share)
+    {
+        var target = total * share;
+        var seen = 0;
+        for (var i = 0; i < histogram.Length; i++)
+        {
+            seen += histogram[i];
+            if (seen >= target) return i;
+        }
+        return histogram.Length - 1;
+    }
     public static ImageSource? Glyph(string agent)
     {
         if (For(agent) is not BitmapSource source) return null;
