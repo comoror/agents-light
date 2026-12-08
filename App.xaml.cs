@@ -50,6 +50,15 @@ public partial class App : Application
             return;
         }
 
+        if (Environment.GetCommandLineArgs().Any(a => a.Equals("--windows", StringComparison.OrdinalIgnoreCase)))
+        {
+            var names = WaitingWindows.Names().ToList();
+            Console.WriteLine($"waiting windows: {names.Count}");
+            foreach (var name in names) Console.WriteLine($"  [{name}]");
+            Environment.Exit(0);
+            return;
+        }
+
         var iconIndex = Array.FindIndex(Environment.GetCommandLineArgs(), a => a.Equals("--icons", StringComparison.OrdinalIgnoreCase));
         if (iconIndex >= 0)
         {
@@ -64,7 +73,8 @@ public partial class App : Application
 
         if (Environment.GetCommandLineArgs().Any(a => a.Equals("--check-hook", StringComparison.OrdinalIgnoreCase)))
         {
-            Console.WriteLine(ClaudeHook.Describe());
+            Console.WriteLine(AgentHooks.Claude.Describe());
+            Console.WriteLine(AgentHooks.Codex.Describe());
             Environment.Exit(0);
             return;
         }
@@ -75,13 +85,15 @@ public partial class App : Application
 
         if (args.Any(a => a.Equals("--install-hook", StringComparison.OrdinalIgnoreCase)))
         {
-            Console.WriteLine(ClaudeHook.Install());
+            Console.WriteLine(AgentHooks.Claude.Install());
+            Console.WriteLine(AgentHooks.Codex.Install());
             Environment.Exit(0);
             return;
         }
         if (args.Any(a => a.Equals("--uninstall-hook", StringComparison.OrdinalIgnoreCase)))
         {
-            Console.WriteLine(ClaudeHook.Uninstall());
+            Console.WriteLine(AgentHooks.Claude.Uninstall());
+            Console.WriteLine(AgentHooks.Codex.Uninstall());
             Environment.Exit(0);
             return;
         }

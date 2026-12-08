@@ -35,6 +35,6 @@ internal static class Onboarding
             }
         }
 
-        return !ClaudeHook.IsInstalled();
+        return !AgentHooks.All.Any(hooks => hooks.IsInstalled());
     }
 }

@@ -113,6 +113,9 @@ public partial class MainWindow : Window
     /// so this is the only evidence that the CLI is blocked rather than busy.
     /// </summary>
     private readonly Dictionary<string, DateTime> _asks = new();
+
+    /// <summary>Asks that came from a window title, so clearing only touches those.</summary>
+    private readonly HashSet<string> _windowAsks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _lastStates = new();
     private readonly Dictionary<string, SolidColorBrush> _brushes = new();
     private long _nextSeen;
@@ -1447,6 +1450,65 @@ public partial class MainWindow : Window
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show();
     }
+    /// <summary>
+    /// Keeps the amber state in step with window titles that announce a prompt.
+    ///
+    /// This covers what no hook covers yet: Codex stops for an approval without
+    /// writing anything to its transcript and, in this version, without firing its
+    /// PermissionRequest hook, but its terminal title does say "Action Required".
+    /// The entry is refreshed every tick while the title says so, and dropped when it
+    /// stops - that way the light cannot outlive the prompt.
+    /// </summary>
+    private void SyncWindowAsks()
+    {
+        List<string> waiting;
+        try { waiting = WaitingWindows.Names().ToList(); }
+        catch { return; }
+
+        // Several finished sessions can share a directory name, and the window belongs
+        // to the newest one: only that one is allowed to turn amber.
+        var newest = _localSessions.Values
+            .Where(session => session.Agent == "codex")
+            .GroupBy(session => NameOf(session), StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.OrderByDescending(session => session.Since).First().Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var session in _localSessions.Values)
+        {
+            if (session.Agent != "codex") continue;
+
+            var name = NameOf(session);
+            var matches = waiting.Any(window =>
+                window.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || window.Contains(name, StringComparison.OrdinalIgnoreCase)
+                || name.Contains(window, StringComparison.OrdinalIgnoreCase));
+
+            // A terminal tab can outlive the agent inside it and keep announcing
+            // "Action Required" with nothing behind it, so the session itself has to be
+            // recent for its window title to be believed.
+            var stale = session.Since > 0
+                        && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - session.Since
+                           > AskLifetime.TotalMilliseconds;
+
+            if (matches && !stale && newest.Contains(session.Id))
+            {
+                var fresh = !_asks.ContainsKey(session.Id);
+                _asks[session.Id] = DateTime.UtcNow;
+                _windowAsks.Add(session.Id);
+                if (fresh) _signature = "";
+            }
+            else if (_windowAsks.Remove(session.Id))
+            {
+                if (_asks.Remove(session.Id)) _signature = "";
+            }
+        }
+    }
+
+    /// <summary>The name a Codex window would carry for this session: its directory.</summary>
+    private static string NameOf(SessionInfo session) =>
+        session.Cwd.Length > 0
+            ? System.IO.Path.GetFileName(session.Cwd.TrimEnd('\\'))
+            : session.Title;
     private void ApplyOpacity()
     {
         // Sessions can come from the Host or from a local source; either way there
@@ -1552,6 +1614,7 @@ public partial class MainWindow : Window
         }
 
         PollSources();
+        SyncWindowAsks();
         RefreshRowHover();
 
         var signature = string.Join("|", AllSessions()
@@ -2080,28 +2143,49 @@ public partial class MainWindow : Window
             {
                 using var document = JsonDocument.Parse(body);
                 var root = document.RootElement;
-                var kind = root.TryGetProperty("notification_type", out var kindElement)
+
+                // Two agents, one endpoint. Claude reports a notification_type; Codex
+                // reports hook_event_name, and its PermissionRequest is the same moment
+                // Claude calls permission_prompt: a human answer is owed.
+                var notification = root.TryGetProperty("notification_type", out var kindElement)
                     ? kindElement.GetString() ?? ""
+                    : "";
+                var eventName = root.TryGetProperty("hook_event_name", out var eventElement)
+                    ? eventElement.GetString() ?? ""
                     : "";
                 var sessionId = root.TryGetProperty("session_id", out var idElement)
                     ? idElement.GetString() ?? ""
                     : "";
 
+                var agent = eventName.Length > 0 ? "codex" : "claude";
+                var kind = notification.Length > 0 ? notification : eventName;
+
                 if (sessionId.Length > 0)
                 {
-                    if (kind is "permission_prompt" or "elicitation_dialog")
+                    var key = $"{agent}:{sessionId}";
+                    var owes = notification is "permission_prompt" or "elicitation_dialog"
+                               || eventName == "PermissionRequest";
+
+                    // Codex has no "answered" event; the tool running or the turn ending
+                    // is what says the question is behind us.
+                    var settled = notification is "elicitation_complete" or "elicitation_response"
+                                  || eventName is "PostToolUse" or "Stop" or "UserPromptSubmit"
+                                      or "Interrupt" or "SessionEnd";
+
+                    // idle_prompt deliberately does nothing: Claude fires it when the
+                    // session has been quiet, which includes sitting on a permission
+                    // prompt waiting for the human.
+                    if (owes)
                     {
-                        _asks[$"claude:{sessionId}"] = DateTime.UtcNow;
+                        _asks[key] = DateTime.UtcNow;
                         _signature = "";
                     }
-                    // idle_prompt deliberately does not clear: Claude fires it when the
-                    // session has been quiet, which includes the case where the terminal
-                    // is sitting on a permission prompt waiting for the human. Clearing
-                    // there would put the light out exactly when it matters.
-                    else if (kind is "elicitation_complete" or "elicitation_response")
+                    else if (settled)
                     {
-                        if (_asks.Remove($"claude:{sessionId}")) _signature = "";
+                        if (_asks.Remove(key)) _signature = "";
                     }
+
+                    LogFocus($"hook {agent} {kind} {sessionId}");
                 }
 
                 LogFocus($"hook {kind} {sessionId}");

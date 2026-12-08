@@ -23,11 +23,11 @@ public partial class SettingsWindow : Window
     {
         // A config someone broke by hand reads as "not installed" from here, which
         // would quietly offer to install into a file that cannot be parsed at all.
-        if (ClaudeHook.SettingsFileIsBroken())
+        if (AgentHooks.Claude.SettingsFileIsBroken())
         {
             ClaudeState.Text = "配置有误";
             ClaudeState.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
-            ClaudeDetail.Text = $"{ClaudeHook.SettingsPath} 无法解析。先修好这个文件，否则 Claude Code 也起不来。";
+            ClaudeDetail.Text = $"{AgentHooks.Claude.SettingsPath} 无法解析。先修好这个文件，否则 Claude Code 也起不来。";
             ConfigureButton.IsEnabled = false;
             RemoveButton.IsEnabled = false;
             return;
@@ -35,7 +35,7 @@ public partial class SettingsWindow : Window
 
         // A low-integrity process cannot write the user profile whatever the file
         // says, and offering admin rights for that is the wrong advice.
-        if (Log.RunsAtLowIntegrity() && !ClaudeHook.IsInstalled())
+        if (Log.RunsAtLowIntegrity() && !AgentHooks.Claude.IsInstalled())
         {
             ClaudeState.Text = "无法写入";
             ClaudeState.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20));
@@ -51,7 +51,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var installed = ClaudeHook.IsInstalled();
+        var installed = AgentHooks.Claude.IsInstalled();
 
         ClaudeState.Text = installed ? "已接入" : "未接入";
         ClaudeState.Foreground = new SolidColorBrush(installed
@@ -59,8 +59,8 @@ public partial class SettingsWindow : Window
             : Color.FromRgb(0xFF, 0xB0, 0x20));
 
         ClaudeDetail.Text = installed
-            ? $"钩子已写入 {ClaudeHook.SettingsPath}，Claude Code 弹出权限确认框时这盏灯会变黄。"
-            : $"未接入时，Claude Code 弹出“是否允许执行”的确认框，灯不会变黄——因为这个事件不写进会话记录。\n配置会修改 {ClaudeHook.SettingsPath}，原文件先备份为 settings.json.bak。";
+            ? $"钩子已写入 {AgentHooks.Claude.SettingsPath}，Claude Code 弹出权限确认框时这盏灯会变黄。"
+            : $"未接入时，Claude Code 弹出“是否允许执行”的确认框，灯不会变黄——因为这个事件不写进会话记录。\n配置会修改 {AgentHooks.Claude.SettingsPath}，原文件先备份为 settings.json.bak。";
 
         ConfigureButton.IsEnabled = !installed;
         RemoveButton.IsEnabled = installed;
@@ -68,12 +68,12 @@ public partial class SettingsWindow : Window
 
     private void OnConfigure(object sender, RoutedEventArgs e)
     {
-        Report(ClaudeHook.Install());
+        Report(AgentHooks.Claude.Install());
     }
 
     private void OnRemove(object sender, RoutedEventArgs e)
     {
-        Report(ClaudeHook.Uninstall());
+        Report(AgentHooks.Claude.Uninstall());
     }
 
     private void Report(string message)
@@ -135,7 +135,7 @@ public partial class SettingsWindow : Window
     /// </summary>
     private void OnElevate(object sender, RoutedEventArgs e)
     {
-        if (Log.RunsAtLowIntegrity() && !ClaudeHook.IsInstalled())
+        if (Log.RunsAtLowIntegrity() && !AgentHooks.Claude.IsInstalled())
         {
             MoveToProgramFiles();
             return;
@@ -150,7 +150,7 @@ public partial class SettingsWindow : Window
         }
 
         Refresh();
-        Result.Text = ClaudeHook.IsInstalled()
+        Result.Text = AgentHooks.Claude.IsInstalled()
             ? "配置完成。日志：" + Log.Path
             : "提权进程已结束，但仍然没有配置成功。日志：\n" + Log.Path + "\n\n" + Log.Tail(6);
     }
