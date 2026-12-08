@@ -21,7 +21,9 @@ internal static class Probe
             return 2;
         }
 
-        var sessions = new ClaudeSource(root).Poll()
+        var isCodex = root.Contains("codex", StringComparison.OrdinalIgnoreCase);
+        IAgentSource source = isCodex ? new CodexSource(root) : new ClaudeSource(root);
+        var sessions = source.Poll()
             .Select(session => new
             {
                 id = session.Id,

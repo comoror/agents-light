@@ -50,6 +50,18 @@ public partial class App : Application
             return;
         }
 
+        var iconIndex = Array.FindIndex(Environment.GetCommandLineArgs(), a => a.Equals("--icons", StringComparison.OrdinalIgnoreCase));
+        if (iconIndex >= 0)
+        {
+            foreach (var agent in new[] { "claude", "codex", "dsh", "mimo" })
+            {
+                Console.WriteLine($"{agent}:");
+                Console.Write(AgentIcon.Describe(agent));
+            }
+            Environment.Exit(0);
+            return;
+        }
+
         if (Environment.GetCommandLineArgs().Any(a => a.Equals("--check-hook", StringComparison.OrdinalIgnoreCase)))
         {
             Console.WriteLine(ClaudeHook.Describe());

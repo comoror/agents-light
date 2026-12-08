@@ -61,6 +61,10 @@ internal static class AgentIcon
                 break;
 
             case "codex":
+                // WindowsApps cannot be enumerated without elevation, so the install
+                // root is read from the package registry, which a normal user can open.
+                foreach (var root in Packages("OpenAI.Codex_"))
+                    yield return Path.Combine(root, @"app\ChatGPT.exe");
                 foreach (var path in Newest(WindowsApps, "OpenAI.Codex_*", @"app\ChatGPT.exe"))
                     yield return path;
                 break;
@@ -78,6 +82,44 @@ internal static class AgentIcon
         }
     }
 
+    /// <summary>
+    /// Install roots of packaged apps whose package name starts with the prefix.
+    /// C:\Program Files\WindowsApps refuses directory listings to a normal user, but
+    /// the package repository in the registry carries the same path and is readable.
+    /// </summary>
+    private static IEnumerable<string> Packages(string prefix)
+    {
+        const string repository =
+            @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+
+        string[] names;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(repository);
+            names = key?.GetSubKeyNames() ?? [];
+        }
+        catch
+        {
+            yield break;
+        }
+
+        foreach (var name in names.Where(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                                  .OrderByDescending(VersionOf))
+        {
+            string? root;
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($"{repository}\\{name}");
+                root = key?.GetValue("PackageRootFolder") as string;
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(root)) yield return root;
+        }
+    }
     /// <summary>Files under the highest-versioned directory matching the pattern.</summary>
     private static IEnumerable<string> Newest(string root, string pattern, string relative)
     {
@@ -106,8 +148,52 @@ internal static class AgentIcon
             : new Version(0, 0);
     }
 
+    /// <summary>What the icon lookup found, for diagnosing a missing mark.</summary>
+    public static string Describe(string agent)
+    {
+        var report = new System.Text.StringBuilder();
+        foreach (var path in Candidates(agent))
+        {
+            var exists = File.Exists(path);
+            report.AppendLine($"  candidate: {path} exists={exists}");
+            if (!exists) continue;
+            var shell = FromShell(path) is not null;
+            var native = ExtractNative(path) is not null;
+            report.AppendLine($"    shell={shell} extract={native}");
+        }
+        report.AppendLine($"  resolved: {(For(agent) is not null ? "yes" : "no")}");
+        return report.ToString();
+    }
+
+    private static ImageSource? ExtractNative(string path)
+    {
+        IntPtr small = IntPtr.Zero;
+        IntPtr large = IntPtr.Zero;
+        try
+        {
+            var extracted = ExtractIconEx(path, 0, out large, out small, 1);
+            if (extracted == 0) return null;
+            var handle = large != IntPtr.Zero ? large : small;
+            if (handle == IntPtr.Zero) return null;
+            var source = Imaging.CreateBitmapSourceFromHIcon(handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            source.Freeze();
+            return source;
+        }
+        catch { return null; }
+        finally
+        {
+            if (small != IntPtr.Zero) DestroyIcon(small);
+            if (large != IntPtr.Zero) DestroyIcon(large);
+        }
+    }
     private static ImageSource? Extract(string path)
     {
+        // The shell first: applications packaged as MSIX (the Codex and Claude desktop
+        // builds) often carry no icon resource at all, and their icon lives in the
+        // package manifest where only the shell knows how to find it.
+        var shellIcon = FromShell(path);
+        if (shellIcon is not null) return shellIcon;
+
         IntPtr small = IntPtr.Zero;
         IntPtr large = IntPtr.Zero;
         try
@@ -133,6 +219,47 @@ internal static class AgentIcon
             if (large != IntPtr.Zero) DestroyIcon(large);
         }
     }
+
+    /// <summary>The icon Windows shows for this file, whatever kind of app it is.</summary>
+    private static ImageSource? FromShell(string path)
+    {
+        var info = new ShellFileInfo();
+        var result = SHGetFileInfo(path, 0, ref info, (uint)Marshal.SizeOf<ShellFileInfo>(),
+            ShellIcon | ShellLargeIcon);
+        if (result == IntPtr.Zero || info.Icon == IntPtr.Zero) return null;
+
+        try
+        {
+            var source = Imaging.CreateBitmapSourceFromHIcon(
+                info.Icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            source.Freeze();
+            return source;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            DestroyIcon(info.Icon);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShellFileInfo
+    {
+        public IntPtr Icon;
+        public int Index;
+        public uint Attributes;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string TypeName;
+    }
+
+    private const uint ShellIcon = 0x00000100;
+    private const uint ShellLargeIcon = 0x00000000;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SHGetFileInfo(string path, uint attributes, ref ShellFileInfo info, uint size, uint flags);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern uint ExtractIconEx(string file, int index, out IntPtr large, out IntPtr small, uint count);

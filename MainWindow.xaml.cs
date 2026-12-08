@@ -94,11 +94,16 @@ public partial class MainWindow : Window
     private static IAgentSource[] CreateSources()
     {
         var root = Environment.GetEnvironmentVariable("AGENTS_LIGHT_CLAUDE_ROOT");
-        var source = string.IsNullOrWhiteSpace(root) ? new ClaudeSource() : new ClaudeSource(root);
+        var claude = string.IsNullOrWhiteSpace(root) ? new ClaudeSource() : new ClaudeSource(root);
+
+        var codexRoot = Environment.GetEnvironmentVariable("AGENTS_LIGHT_CODEX_ROOT");
+        var codex = string.IsNullOrWhiteSpace(codexRoot) ? new CodexSource() : new CodexSource(codexRoot);
+
         // Said out loud on every start: a leftover override once made the strip show
         // fixture Sessions for an hour while a real one was running.
-        Console.Error.WriteLine($"claude source: {source.Root}");
-        return [source];
+        Console.Error.WriteLine($"claude source: {claude.Root}");
+        Console.Error.WriteLine($"codex source: {codex.Root}");
+        return [claude, codex];
     }
     private readonly Dictionary<string, string> _acked = new();
 
@@ -1263,9 +1268,21 @@ public partial class MainWindow : Window
                     var box = new Grid { Width = DotSize, Height = DotSize, Margin = new Thickness(3, 0, 0, 0) };
                     if (icon is not null)
                     {
+                        // Codex ships a dark mark meant for a light surface, which all
+                        // but disappears on this capsule. The tile gives it a surface,
+                        // the same way Claude's own mark carries its green one.
+                        if (session.Agent == "codex")
+                        {
+                            box.Children.Add(new Border
+                            {
+                                CornerRadius = new CornerRadius(DotSize * 0.3),
+                                Background = Solid(acked ? "#B3F2F3F5" : "#FFF2F3F5"),
+                            });
+                        }
+
                         box.Children.Add(new Image
                         {
-                            Margin = new Thickness(1.5),
+                            Margin = new Thickness(session.Agent == "codex" ? 2.5 : 1.5),
                             Source = icon,
                             Stretch = Stretch.Uniform,
                             Opacity = acked ? 0.55 : 0.95,
@@ -2227,7 +2244,12 @@ public partial class MainWindow : Window
             var sources = _sources.Select(source => new
         {
             agent = source.Agent,
-            root = (source as ClaudeSource)?.Root ?? "",
+            root = source switch
+            {
+                ClaudeSource claude => claude.Root,
+                CodexSource codex => codex.Root,
+                _ => "",
+            },
         }).ToList();
 
         var sessions = AllSessions().Select(session => new
