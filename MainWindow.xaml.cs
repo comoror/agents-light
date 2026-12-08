@@ -1268,25 +1268,35 @@ public partial class MainWindow : Window
                     var box = new Grid { Width = DotSize, Height = DotSize, Margin = new Thickness(3, 0, 0, 0) };
                     if (icon is not null)
                     {
-                        // Codex ships a dark mark meant for a light surface, which all
-                        // but disappears on this capsule. The tile gives it a surface,
-                        // the same way Claude's own mark carries its green one.
+                        // Codex ships a dark, finely drawn mark that turns to grey mush at
+                        // seventeen pixels on a dark capsule. It is drawn as a black
+                        // silhouette on white instead: the icon supplies the shape and
+                        // nothing else, so the mark stays black at any size.
                         if (session.Agent == "codex")
                         {
                             box.Children.Add(new Border
                             {
-                                CornerRadius = new CornerRadius(DotSize * 0.3),
-                                Background = Solid(acked ? "#B3F2F3F5" : "#FFF2F3F5"),
+                                CornerRadius = new CornerRadius(DotSize * 0.28),
+                                Background = Solid(acked ? "#D9FFFFFF" : "#FFFFFFFF"),
+                            });
+
+                            box.Children.Add(new System.Windows.Shapes.Rectangle
+                            {
+                                Margin = new Thickness(2),
+                                Fill = Solid(acked ? "#A6000000" : "#FF000000"),
+                                OpacityMask = new ImageBrush(icon) { Stretch = Stretch.Uniform },
                             });
                         }
-
-                        box.Children.Add(new Image
+                        else
                         {
-                            Margin = new Thickness(session.Agent == "codex" ? 2.5 : 1.5),
-                            Source = icon,
-                            Stretch = Stretch.Uniform,
-                            Opacity = acked ? 0.55 : 0.95,
-                        });
+                            box.Children.Add(new Image
+                            {
+                                Margin = new Thickness(1.5),
+                                Source = icon,
+                                Stretch = Stretch.Uniform,
+                                Opacity = acked ? 0.55 : 0.95,
+                            });
+                        }
                     }
                     else
                     {
