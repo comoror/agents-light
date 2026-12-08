@@ -63,8 +63,16 @@ internal static class AgentIcon
             case "codex":
                 // WindowsApps cannot be enumerated without elevation, so the install
                 // root is read from the package registry, which a normal user can open.
+                //
+                // The tray icon comes first on purpose: it is drawn by hand for sixteen
+                // to forty-eight pixels, so its strokes are the right weight at the size
+                // this strip draws. The application icon is a detailed mark that only
+                // reads well at folder-icon sizes.
                 foreach (var root in Packages("OpenAI.Codex_"))
+                {
+                    yield return Path.Combine(root, @"app\resources\chatgpt-tray-light.ico");
                     yield return Path.Combine(root, @"app\ChatGPT.exe");
+                }
                 foreach (var path in Newest(WindowsApps, "OpenAI.Codex_*", @"app\ChatGPT.exe"))
                     yield return path;
                 break;
@@ -188,6 +196,12 @@ internal static class AgentIcon
     }
     private static ImageSource? Extract(string path)
     {
+        if (path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+        {
+            var fromFile = FromIconFile(path, 48);
+            if (fromFile is not null) return fromFile;
+        }
+
         // The shell first: applications packaged as MSIX (the Codex and Claude desktop
         // builds) often carry no icon resource at all, and their icon lives in the
         // package manifest where only the shell knows how to find it.
@@ -253,6 +267,37 @@ internal static class AgentIcon
             return null;
         }
     }
+    /// <summary>
+    /// One frame of an .ico, asked for at a specific size. Windows picks the frame the
+    /// file was drawn for rather than scaling a large one down, which is the whole
+    /// reason a hand-drawn small icon stays legible.
+    /// </summary>
+    private static ImageSource? FromIconFile(string path, int size)
+    {
+        try
+        {
+            var handles = new IntPtr[1];
+            var ids = new uint[1];
+            var count = PrivateExtractIcons(path, 0, size, size, handles, ids, 1, 0);
+            if (count == 0 || handles[0] == IntPtr.Zero) return null;
+
+            try
+            {
+                var source = Imaging.CreateBitmapSourceFromHIcon(
+                    handles[0], Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                return source;
+            }
+            finally
+            {
+                DestroyIcon(handles[0]);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
     /// <summary>The icon Windows shows for this file, whatever kind of app it is.</summary>
     private static ImageSource? FromShell(string path)
     {
@@ -292,6 +337,9 @@ internal static class AgentIcon
     private const uint ShellSysIconIndex = 0x000004000;
     private const int ShellImageListJumbo = 0x4;
     private const uint ImageListNormal = 0x0;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, uint[] ids, uint count, uint flags);
 
     [DllImport("shell32.dll")]
     private static extern int SHGetImageList(int list, ref Guid iid, out IntPtr images);

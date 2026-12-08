@@ -1268,10 +1268,10 @@ public partial class MainWindow : Window
                     var box = new Grid { Width = DotSize, Height = DotSize, Margin = new Thickness(3, 0, 0, 0) };
                     if (icon is not null)
                     {
-                        // Codex ships a dark, finely drawn mark that turns to grey mush at
-                        // seventeen pixels on a dark capsule. It is drawn as a black
-                        // silhouette on white instead: the icon supplies the shape and
-                        // nothing else, so the mark stays black at any size.
+                        // Codex ships a detailed dark mark that turns to grey mush at
+                        // seventeen pixels. Its tray icon is the same brand drawn by hand
+                        // for this size range, so that one is used on a white tile and
+                        // left alone - masking it would throw away its anti-aliasing.
                         if (session.Agent == "codex")
                         {
                             box.Children.Add(new Border
@@ -1280,16 +1280,15 @@ public partial class MainWindow : Window
                                 Background = Solid(acked ? "#D9FFFFFF" : "#FFFFFFFF"),
                             });
 
-                            var silhouette = new System.Windows.Shapes.Rectangle
+                            var glyph = new Image
                             {
-                                Margin = new Thickness(DotSize * 0.02),
-                                Fill = Solid(acked ? "#A6000000" : "#FF000000"),
-                                OpacityMask = new ImageBrush(icon) { Stretch = Stretch.Uniform },
+                                Margin = new Thickness(DotSize * 0.1),
+                                Source = icon,
+                                Stretch = Stretch.Uniform,
+                                Opacity = acked ? 0.6 : 1.0,
                             };
-                            // The source is a 256 pixel shell icon; without this the brush
-                            // samples it bilinearly and the thin strokes smear together.
-                            RenderOptions.SetBitmapScalingMode(silhouette, BitmapScalingMode.HighQuality);
-                            box.Children.Add(silhouette);
+                            RenderOptions.SetBitmapScalingMode(glyph, BitmapScalingMode.HighQuality);
+                            box.Children.Add(glyph);
                         }
                         else
                         {
