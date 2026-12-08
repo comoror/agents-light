@@ -105,6 +105,14 @@ public partial class App : Application
 
         if (!_ownsLock)
         {
+            // Another strip owns the lock. Asking that one to open its settings window
+            // is the only way that works: this copy is not the process that serves the
+            // endpoint or draws anything.
+            var settingsWanted = Environment.GetCommandLineArgs()
+                .Any(argument => argument.Equals("--settings", StringComparison.OrdinalIgnoreCase));
+
+            if (settingsWanted) AskRunningInstanceToOpenSettings();
+
             // Nothing is built yet: the window is created below, after the lock is
             // held. Assigning a null StartupUri here used to throw instead.
             Shutdown();
@@ -123,6 +131,28 @@ public partial class App : Application
         else if (Onboarding.FirstRunWithoutHook()) new SettingsWindow().Show();
     }
 
+    /// <summary>
+    /// Tells the running strip to open its settings window. Best effort: if it does not
+    /// answer, there is nothing left to do from here anyway.
+    /// </summary>
+    private static void AskRunningInstanceToOpenSettings()
+    {
+        try
+        {
+            var port = int.TryParse(Environment.GetEnvironmentVariable("AGENTS_LIGHT_PORT"), out var custom)
+                ? custom
+                : 17810;
+
+            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            var content = new System.Net.Http.StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+            client.PostAsync($"http://127.0.0.1:{port}/settings", content).GetAwaiter().GetResult();
+            Log.Write("settings forwarded to the running instance");
+        }
+        catch (Exception error)
+        {
+            Log.Write($"settings forward failed: {error.Message}");
+        }
+    }
     protected override void OnExit(ExitEventArgs e)
     {
         if (_ownsLock)

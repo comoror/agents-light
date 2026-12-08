@@ -2133,6 +2133,26 @@ public partial class MainWindow : Window
             return "{\"ok\":true}";
         }
 
+        if (method == "POST" && path == "/settings")
+        {
+            // A second copy of this program cannot show the window - it exits at the
+            // single-instance lock - so it asks this one instead.
+            Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    var window = new SettingsWindow();
+                    window.Show();
+                    window.Activate();
+                }
+                catch (Exception error)
+                {
+                    Log.Write($"settings window failed: {error.Message}");
+                }
+            });
+
+            return "{\"ok\":true}";
+        }
         if (method == "POST" && path == "/hook")
         {
             // Claude Code fires a Notification hook on the moments the transcript

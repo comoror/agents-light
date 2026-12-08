@@ -1,99 +1,238 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace AgentsLight;
 
 /// <summary>
-/// The one place the optional Claude Code hook is turned on or off. Shown once on a
-/// first run that finds it missing, and afterwards from the strip's context menu.
+/// The one place the optional hooks are turned on or off, one block per agent.
 ///
 /// It is a settings window rather than a prompt because the edit is the point: the
-/// human can see what will be written and where, and can take it back without
-/// hunting through a JSON file.
+/// human can see what will be written, where the backup goes, and can take it back
+/// without hunting through a configuration file.
 /// </summary>
 public partial class SettingsWindow : Window
 {
+    private readonly List<Block> _blocks = [];
+
     public SettingsWindow()
     {
         InitializeComponent();
+
+        foreach (var hooks in AgentHooks.All) _blocks.Add(Build(hooks));
+        LogHint.Text = "日志：" + Log.Path;
+        DarkTitleBar.Apply(this);
+
         Refresh();
+    }
+
+    /// <summary>One agent's row: what it is, whether it is on, and the buttons for it.</summary>
+    private sealed class Block
+    {
+        public required AgentHooks Hooks { get; init; }
+        public required TextBlock State { get; init; }
+        public required TextBlock Detail { get; init; }
+        public required Button Configure { get; init; }
+        public required Button Remove { get; init; }
+        public required Button Elevate { get; init; }
+    }
+
+    private Block Build(AgentHooks hooks)
+    {
+        var state = new TextBlock
+        {
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var detail = new TextBlock
+        {
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA4, 0xB2)),
+            TextWrapping = TextWrapping.Wrap,
+            LineHeight = 17,
+            Margin = new Thickness(0, 7, 0, 0),
+        };
+
+        var configure = new Button
+        {
+            Content = "配置",
+            Style = (Style)FindResource("PrimaryButton"),
+        };
+        configure.Click += (_, _) => Install(hooks);
+
+        var remove = new Button
+        {
+            Content = "移除",
+            Style = (Style)FindResource("DarkButton"),
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        remove.Click += (_, _) => Remove_(hooks);
+
+        var elevate = new Button
+        {
+            Content = "以管理员身份配置",
+            Style = (Style)FindResource("PrimaryButton"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 10, 0, 0),
+            Visibility = Visibility.Collapsed,
+        };
+        elevate.Click += (_, _) => Elevate(hooks);
+
+        var title = new TextBlock
+        {
+            Text = hooks.Name,
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var header = new DockPanel();
+        DockPanel.SetDock(title, Dock.Left);
+        header.Children.Add(title);
+        header.Children.Add(state);
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        buttons.Children.Add(configure);
+        buttons.Children.Add(remove);
+
+        var content = new StackPanel();
+        content.Children.Add(header);
+        content.Children.Add(detail);
+        content.Children.Add(buttons);
+        content.Children.Add(elevate);
+
+        var card = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x21, 0x27)),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 0, 10),
+            Child = content,
+        };
+        Blocks.Children.Add(card);
+
+        return new Block
+        {
+            Hooks = hooks,
+            State = state,
+            Detail = detail,
+            Configure = configure,
+            Remove = remove,
+            Elevate = elevate,
+        };
     }
 
     private void Refresh()
     {
+        foreach (var block in _blocks) Refresh(block);
+    }
+
+    private void Refresh(Block block)
+    {
+        block.Elevate.Visibility = Visibility.Collapsed;
+
         // A config someone broke by hand reads as "not installed" from here, which
         // would quietly offer to install into a file that cannot be parsed at all.
-        if (AgentHooks.Claude.SettingsFileIsBroken())
+        if (block.Hooks.SettingsFileIsBroken())
         {
-            ClaudeState.Text = "配置有误";
-            ClaudeState.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
-            ClaudeDetail.Text = $"{AgentHooks.Claude.SettingsPath} 无法解析。先修好这个文件，否则 Claude Code 也起不来。";
-            ConfigureButton.IsEnabled = false;
-            RemoveButton.IsEnabled = false;
+            block.State.Text = "配置有误";
+            block.State.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
+            block.Detail.Text = $"{block.Hooks.SettingsPath} 无法解析。先修好这个文件，否则 {block.Hooks.Name} 也起不来。";
+            block.Configure.IsEnabled = false;
+            block.Remove.IsEnabled = false;
             return;
         }
 
-        // A low-integrity process cannot write the user profile whatever the file
-        // says, and offering admin rights for that is the wrong advice.
-        if (Log.RunsAtLowIntegrity() && !AgentHooks.Claude.IsInstalled())
+        // A low-integrity process cannot write the user profile whatever the file says,
+        // and offering admin rights for that is the wrong advice.
+        if (Log.RunsAtLowIntegrity() && !block.Hooks.IsInstalled())
         {
-            ClaudeState.Text = "无法写入";
-            ClaudeState.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20));
-            ClaudeDetail.Text =
-                "本程序运行在低完整性目录中（例如被安全软件或沙箱标记过的文件夹），" +
-                "这种进程写不了用户目录，与管理员权限无关。\n" +
-                $"把程序放到普通目录（如 {System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")}）即可。";
-            ConfigureButton.IsEnabled = false;
-            RemoveButton.IsEnabled = false;
-            ElevateButton.Content = "复制到正常目录并重启";
-            ElevateButton.IsEnabled = true;
-            ManualBox.Visibility = Visibility.Visible;
+            block.State.Text = "无法写入";
+            block.State.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20));
+            block.Detail.Text =
+                "本程序运行在低完整性目录中（例如被安全软件或沙箱标记过的文件夹），这种进程写不了用户目录，与管理员权限无关。";
+            block.Configure.IsEnabled = false;
+            block.Remove.IsEnabled = false;
+            block.Elevate.Content = "复制到正常目录并重启";
+            block.Elevate.Visibility = Visibility.Visible;
             return;
         }
 
-        var installed = AgentHooks.Claude.IsInstalled();
-
-        ClaudeState.Text = installed ? "已接入" : "未接入";
-        ClaudeState.Foreground = new SolidColorBrush(installed
+        var installed = block.Hooks.IsInstalled();
+        block.State.Text = installed ? "已接入" : "未接入";
+        block.State.Foreground = new SolidColorBrush(installed
             ? Color.FromRgb(0x32, 0xD7, 0x4B)
             : Color.FromRgb(0xFF, 0xB0, 0x20));
 
-        ClaudeDetail.Text = installed
-            ? $"钩子已写入 {AgentHooks.Claude.SettingsPath}，Claude Code 弹出权限确认框时这盏灯会变黄。"
-            : $"未接入时，Claude Code 弹出“是否允许执行”的确认框，灯不会变黄——因为这个事件不写进会话记录。\n配置会修改 {AgentHooks.Claude.SettingsPath}，原文件先备份为 settings.json.bak。";
+        block.Detail.Text = block.Hooks.Name switch
+        {
+            "Claude Code" => installed
+                ? $"钩子已写入 {block.Hooks.SettingsPath}，弹出权限确认框时这盏灯会变黄。"
+                : "未接入时，Claude Code 弹出“是否允许执行”的确认框，灯不会变黄——因为这个事件不写进会话记录。\n配置会修改 "
+                  + $"{block.Hooks.SettingsPath}，原文件先备份为 .bak。",
+            _ => installed
+                ? $"钩子已写入 {block.Hooks.SettingsPath}。注意：Codex 需要你信任一次钩子才会执行（在 Codex 里运行 /hooks）。"
+                : "未接入时，Codex 停在授权框上，灯只能靠窗口标题判断；接入钩子后可以更早、更准确。\n配置会修改 "
+                  + $"{block.Hooks.SettingsPath}，原文件先备份为 .bak。",
+        };
 
-        ConfigureButton.IsEnabled = !installed;
-        RemoveButton.IsEnabled = installed;
+        block.Configure.IsEnabled = !installed;
+        block.Remove.IsEnabled = installed;
     }
 
-    private void OnConfigure(object sender, RoutedEventArgs e)
+    private void Install(AgentHooks hooks)
     {
-        Report(AgentHooks.Claude.Install());
+        var message = hooks.Install();
+        Result.Text = message + "\n日志：" + Log.Path;
+
+        var refused = message.Contains("失败", StringComparison.Ordinal)
+                      || message.Contains("权限", StringComparison.Ordinal)
+                      || message.Contains("denied", StringComparison.OrdinalIgnoreCase);
+
+        Refresh();
+
+        // A refusal here is usually about rights, and rights are fixable by running the
+        // same install elevated.
+        if (refused && !hooks.IsInstalled())
+        {
+            var block = _blocks.First(item => item.Hooks == hooks);
+            block.Elevate.Visibility = Visibility.Visible;
+        }
     }
 
-    private void OnRemove(object sender, RoutedEventArgs e)
+    private void Remove_(AgentHooks hooks)
     {
-        Report(AgentHooks.Claude.Uninstall());
+        Result.Text = hooks.Uninstall() + "\n日志：" + Log.Path;
+        Refresh();
     }
 
-    private void Report(string message)
+    private void Elevate(AgentHooks hooks)
     {
-        Result.Text = message;
+        if (Log.RunsAtLowIntegrity() && !hooks.IsInstalled())
+        {
+            MoveToProgramFiles();
+            return;
+        }
 
-        // A refused write is the one case where the human is better off doing it by
-        // hand: show the exact fragment and where it goes.
-        // A refusal here is usually about rights, and rights are fixable by running
-        // the same install elevated; anything else is worth a log to read.
-        var needsRights = message.Contains("管理员", StringComparison.Ordinal)
-                          || message.Contains("denied", StringComparison.OrdinalIgnoreCase)
-                          || message.Contains("拒绝", StringComparison.Ordinal);
-        ManualBox.Visibility = needsRights ? Visibility.Visible : Visibility.Collapsed;
-        if (!message.Contains("日志", StringComparison.Ordinal))
+        Result.Text = "正在请求管理员权限…";
+        var (started, message) = Log.RunElevated("--install-hook");
+        if (!started)
         {
             Result.Text = message + "\n日志：" + Log.Path;
+            return;
         }
 
         Refresh();
+        Result.Text = hooks.IsInstalled()
+            ? "配置完成。日志：" + Log.Path
+            : "提权进程已结束，但仍然没有配置成功。日志：\n" + Log.Path + "\n\n" + Log.Tail(6);
     }
 
     /// <summary>
@@ -129,32 +268,6 @@ public partial class SettingsWindow : Window
             Result.Text = "复制失败：" + error.Message + "\n日志：" + Log.Path;
         }
     }
-    /// <summary>
-    /// The same install, run by an elevated copy of this executable. Windows shows
-    /// one consent prompt; the elevated process writes the file and logs what it did.
-    /// </summary>
-    private void OnElevate(object sender, RoutedEventArgs e)
-    {
-        if (Log.RunsAtLowIntegrity() && !AgentHooks.Claude.IsInstalled())
-        {
-            MoveToProgramFiles();
-            return;
-        }
-
-        Result.Text = "正在请求管理员权限…";
-        var (started, message) = Log.RunElevated("--install-hook");
-        if (!started)
-        {
-            Result.Text = message + "\n日志：" + Log.Path;
-            return;
-        }
-
-        Refresh();
-        Result.Text = AgentHooks.Claude.IsInstalled()
-            ? "配置完成。日志：" + Log.Path
-            : "提权进程已结束，但仍然没有配置成功。日志：\n" + Log.Path + "\n\n" + Log.Tail(6);
-    }
-
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
 }
