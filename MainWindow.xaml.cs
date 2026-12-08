@@ -799,6 +799,8 @@ public partial class MainWindow : Window
     }
 
     // ------------------------------------------------------------- lifecycle
+    internal static string StateDirectory => StateDir;
+
     private static string StateDir => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agents-light");
 

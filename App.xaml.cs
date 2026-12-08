@@ -50,6 +50,21 @@ public partial class App : Application
             return;
         }
 
+        // The same two actions the settings window offers, for a scripted install.
+        var args = Environment.GetCommandLineArgs();
+        if (args.Any(a => a.Equals("--install-hook", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(ClaudeHook.Install());
+            Environment.Exit(0);
+            return;
+        }
+        if (args.Any(a => a.Equals("--uninstall-hook", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(ClaudeHook.Uninstall());
+            Environment.Exit(0);
+            return;
+        }
+
         _instanceLock = new Mutex(false, @"Local\AgentsLight.SingleInstance");
         _ownsLock = afterUpdate
             ? _instanceLock.WaitOne(TimeSpan.FromSeconds(12))
@@ -65,6 +80,14 @@ public partial class App : Application
 
         base.OnStartup(e);
         new MainWindow().Show();
+
+        // Shown once, and only when the optional hook is missing: a first run that
+        // finds everything already in place stays quiet.
+        var settingsRequested = Environment.GetCommandLineArgs()
+            .Any(argument => argument.Equals("--settings", StringComparison.OrdinalIgnoreCase));
+
+        if (settingsRequested) new SettingsWindow().Show();
+        else if (Onboarding.FirstRunWithoutHook()) new SettingsWindow().Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
