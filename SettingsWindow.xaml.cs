@@ -94,20 +94,41 @@ public partial class SettingsWindow : Window
 
     private void OnOpenFolder(object sender, RoutedEventArgs e)
     {
+        var folder = System.IO.Path.GetDirectoryName(ClaudeHook.SettingsPath)!;
         try
         {
-            var folder = System.IO.Path.GetDirectoryName(ClaudeHook.SettingsPath)!;
             System.IO.Directory.CreateDirectory(folder);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = folder,
-                UseShellExecute = true,
-            });
         }
         catch
         {
-            Result.Text = "打不开目录，路径是：" + ClaudeHook.SettingsPath;
+            // Opening a folder that does not exist yet still helps: Explorer will
+            // show its parent, and the path is on the clipboard either way.
         }
+
+        // Explorer is the reliable opener, but this process may be refused the right
+        // to start one. Whatever happens, the path ends up on the clipboard: that is
+        // the part the human actually needs.
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{folder}\"",
+                UseShellExecute = true,
+            });
+            CopyPath(folder);
+            Result.Text = $"已打开 {folder}\n路径也复制到了剪贴板。";
+        }
+        catch
+        {
+            CopyPath(ClaudeHook.SettingsPath);
+            Result.Text = $"打不开资源管理器。配置文件的完整路径已复制到剪贴板：\n{ClaudeHook.SettingsPath}";
+        }
+    }
+
+    private void CopyPath(string text)
+    {
+        try { Clipboard.SetText(text); } catch { /* clipboard can be busy */ }
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
