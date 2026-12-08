@@ -33,6 +33,24 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // A low-integrity process cannot write the user profile whatever the file
+        // says, and offering admin rights for that is the wrong advice.
+        if (Log.RunsAtLowIntegrity() && !ClaudeHook.IsInstalled())
+        {
+            ClaudeState.Text = "无法写入";
+            ClaudeState.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20));
+            ClaudeDetail.Text =
+                "本程序运行在低完整性目录中（例如被安全软件或沙箱标记过的文件夹），" +
+                "这种进程写不了用户目录，与管理员权限无关。\n" +
+                $"把程序放到普通目录（如 {System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")}）即可。";
+            ConfigureButton.IsEnabled = false;
+            RemoveButton.IsEnabled = false;
+            ElevateButton.Content = "复制到正常目录并重启";
+            ElevateButton.IsEnabled = true;
+            ManualBox.Visibility = Visibility.Visible;
+            return;
+        }
+
         var installed = ClaudeHook.IsInstalled();
 
         ClaudeState.Text = installed ? "已接入" : "未接入";
@@ -79,11 +97,50 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>
+    /// Copies this executable out of the low-integrity folder it was started from and
+    /// runs the copy. The copy runs at normal integrity, so the write it performs is
+    /// plain file writing rather than an appeal for admin rights.
+    /// </summary>
+    private void MoveToProgramFiles()
+    {
+        try
+        {
+            var target = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "agents-light");
+            System.IO.Directory.CreateDirectory(target);
+
+            var source = Environment.ProcessPath ?? System.IO.Path.Combine(AppContext.BaseDirectory, "agents-light.exe");
+            var destination = System.IO.Path.Combine(target, "agents-light.exe");
+            System.IO.File.Copy(source, destination, overwrite: true);
+            Log.Write($"moved: {source} -> {destination}");
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = destination,
+                Arguments = "--settings",
+                UseShellExecute = true,
+            });
+
+            Result.Text = $"已复制到 {destination} 并启动。请在新窗口里点「配置」。";
+        }
+        catch (Exception error)
+        {
+            Log.Write($"move failed: {error.Message}");
+            Result.Text = "复制失败：" + error.Message + "\n日志：" + Log.Path;
+        }
+    }
+    /// <summary>
     /// The same install, run by an elevated copy of this executable. Windows shows
     /// one consent prompt; the elevated process writes the file and logs what it did.
     /// </summary>
     private void OnElevate(object sender, RoutedEventArgs e)
     {
+        if (Log.RunsAtLowIntegrity() && !ClaudeHook.IsInstalled())
+        {
+            MoveToProgramFiles();
+            return;
+        }
+
         Result.Text = "正在请求管理员权限…";
         var (started, message) = Log.RunElevated("--install-hook");
         if (!started)

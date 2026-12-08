@@ -51,6 +51,33 @@ internal static class Log
         }
     }
 
+    /// <summary>
+    /// True when Windows runs this process at low integrity, which is what happens to
+    /// an executable that lives in a folder carrying a low mandatory label. Such a
+    /// process cannot write to normal-integrity locations - the user profile included -
+    /// no matter what the file's permissions say.
+    /// </summary>
+    public static bool RunsAtLowIntegrity()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            // The integrity label is a group SID of the form S-1-16-<level>.
+            foreach (var group in identity.Groups)
+            {
+                var sid = group.Value;
+                if (sid.StartsWith("S-1-16-", StringComparison.Ordinal))
+                {
+                    return sid is "S-1-16-0" or "S-1-16-4096";
+                }
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
     public static bool IsElevated()
     {
         try

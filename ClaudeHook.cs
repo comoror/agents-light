@@ -77,9 +77,16 @@ internal static class ClaudeHook
                 hooks["Notification"] = list;
             }
 
-            if (list.Any(entry => entry is JsonObject existing && ContainsCommand(existing)))
+            // Drop any older entry first, even one that points at a previous copy of
+            // this executable: a hook that calls a binary that has since moved is
+            // worse than no hook, and silently keeping it would look installed.
+            for (var i = list.Count - 1; i >= 0; i--)
             {
-                return "已经配置过了。";
+                if (list[i] is JsonObject existing && ContainsCommand(existing))
+                {
+                    list.RemoveAt(i);
+                    Log.Write("install: replaced a previous entry");
+                }
             }
 
             list.Add(new JsonObject
