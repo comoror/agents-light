@@ -64,72 +64,40 @@ public partial class SettingsWindow : Window
 
         // A refused write is the one case where the human is better off doing it by
         // hand: show the exact fragment and where it goes.
-        var refused = message.Contains("失败", StringComparison.Ordinal)
-                      || message.Contains("denied", StringComparison.OrdinalIgnoreCase);
-        if (refused)
+        // A refusal here is usually about rights, and rights are fixable by running
+        // the same install elevated; anything else is worth a log to read.
+        var needsRights = message.Contains("管理员", StringComparison.Ordinal)
+                          || message.Contains("denied", StringComparison.OrdinalIgnoreCase)
+                          || message.Contains("拒绝", StringComparison.Ordinal);
+        ManualBox.Visibility = needsRights ? Visibility.Visible : Visibility.Collapsed;
+        if (!message.Contains("日志", StringComparison.Ordinal))
         {
-            SnippetBox.Text = ClaudeHook.Snippet;
-            ManualBox.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            ManualBox.Visibility = Visibility.Collapsed;
+            Result.Text = message + "\n日志：" + Log.Path;
         }
 
         Refresh();
     }
 
-    private void OnCopySnippet(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// The same install, run by an elevated copy of this executable. Windows shows
+    /// one consent prompt; the elevated process writes the file and logs what it did.
+    /// </summary>
+    private void OnElevate(object sender, RoutedEventArgs e)
     {
-        try
+        Result.Text = "正在请求管理员权限…";
+        var (started, message) = Log.RunElevated("--install-hook");
+        if (!started)
         {
-            Clipboard.SetText(ClaudeHook.Snippet);
-            Result.Text = "片段已复制，粘贴到 settings.json 的 hooks 里即可。";
-        }
-        catch
-        {
-            Result.Text = "复制失败，请手动选中文本框内容复制。";
-        }
-    }
-
-    private void OnOpenFolder(object sender, RoutedEventArgs e)
-    {
-        var folder = System.IO.Path.GetDirectoryName(ClaudeHook.SettingsPath)!;
-        try
-        {
-            System.IO.Directory.CreateDirectory(folder);
-        }
-        catch
-        {
-            // Opening a folder that does not exist yet still helps: Explorer will
-            // show its parent, and the path is on the clipboard either way.
+            Result.Text = message + "\n日志：" + Log.Path;
+            return;
         }
 
-        // Explorer is the reliable opener, but this process may be refused the right
-        // to start one. Whatever happens, the path ends up on the clipboard: that is
-        // the part the human actually needs.
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = $"\"{folder}\"",
-                UseShellExecute = true,
-            });
-            CopyPath(folder);
-            Result.Text = $"已打开 {folder}\n路径也复制到了剪贴板。";
-        }
-        catch
-        {
-            CopyPath(ClaudeHook.SettingsPath);
-            Result.Text = $"打不开资源管理器。配置文件的完整路径已复制到剪贴板：\n{ClaudeHook.SettingsPath}";
-        }
+        Refresh();
+        Result.Text = ClaudeHook.IsInstalled()
+            ? "配置完成。日志：" + Log.Path
+            : "提权进程已结束，但仍然没有配置成功。日志：\n" + Log.Path + "\n\n" + Log.Tail(6);
     }
 
-    private void CopyPath(string text)
-    {
-        try { Clipboard.SetText(text); } catch { /* clipboard can be busy */ }
-    }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
 }

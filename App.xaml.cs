@@ -59,6 +59,8 @@ public partial class App : Application
 
         // The same two actions the settings window offers, for a scripted install.
         var args = Environment.GetCommandLineArgs();
+        Log.Write("start: " + string.Join(" ", args));
+
         if (args.Any(a => a.Equals("--install-hook", StringComparison.OrdinalIgnoreCase)))
         {
             Console.WriteLine(ClaudeHook.Install());

@@ -100,7 +100,10 @@ internal static class ClaudeHook
         }
         catch (Exception error)
         {
-            return $"写入失败：{error.Message}\n如果本程序是从脚本或自动化工具启动的，它可能没有写用户目录的权限。请关闭后从资源管理器正常启动，再试一次。";
+            Log.Write($"install failed: {error.GetType().Name} {error.Message}");
+            return IsPermissionProblem(error)
+                ? $"需要管理员权限才能写入 {SettingsPath}。"
+                : $"写入失败：{error.Message}";
         }
     }
 
@@ -164,6 +167,11 @@ internal static class ClaudeHook
         report.AppendLine($"installed: {IsInstalled()}");
         return report.ToString();
     }
+    /// <summary>Access denied, sharing violation and the like: the fix is a bigger token.</summary>
+    public static bool IsPermissionProblem(Exception error) =>
+        error is UnauthorizedAccessException
+        || error is System.Security.SecurityException
+        || (error is IOException io && (io.HResult & 0xFFFF) is 5 or 32);
     private static bool ContainsCommand(JsonObject entry)
     {
         if (entry["hooks"] is not JsonArray inner) return false;
