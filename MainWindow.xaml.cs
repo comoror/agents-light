@@ -1015,6 +1015,28 @@ public partial class MainWindow : Window
         _ => "#FF6B7280",
     };
 
+    /// <summary>
+    /// The same colour blended most of the way into the capsule, for a light whose
+    /// session has already been opened. Dim rather than a different hue: the state is
+    /// still readable, it just stops asking for attention.
+    /// </summary>
+    private static string Recede(string color)
+    {
+        var value = color.TrimStart('#');
+        if (value.Length != 8) return color;
+
+        var alpha = Convert.ToByte(value[..2], 16);
+        var red = Convert.ToByte(value.Substring(2, 2), 16);
+        var green = Convert.ToByte(value.Substring(4, 2), 16);
+        var blue = Convert.ToByte(value.Substring(6, 2), 16);
+
+        // The capsule is #14161B; 35% of the colour is enough to still tell green from
+        // grey, and little enough that a seen light no longer competes.
+        const double keep = 0.35;
+        byte Mix(byte channel, byte floor) => (byte)Math.Clamp(channel * keep + floor * (1 - keep), 0, 255);
+
+        return $"#FF{Mix(red, 0x14):X2}{Mix(green, 0x16):X2}{Mix(blue, 0x1B):X2}";
+    }
     private static string Key(SessionInfo session) => $"{session.State}:{session.Since}";
 
     private bool IsAcked(SessionInfo session) =>
@@ -1220,7 +1242,10 @@ public partial class MainWindow : Window
             shown++;
 
             var acked = IsAcked(session);
-            var glyphColor = acked ? "#FF9AA4B2" : StateColor(session.State);
+            // A seen light recedes. It used to be painted one fixed pale grey whatever
+            // the session was doing, which made two greys mean different things and made
+            // "already read" the brightest of them - backwards.
+            var glyphColor = acked ? Recede(StateColor(session.State)) : StateColor(session.State);
 
             // Three columns: identity, title, light. The title column takes the
             // slack, which is what pins the light to the right edge - a horizontal
