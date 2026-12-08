@@ -49,7 +49,53 @@ public partial class SettingsWindow : Window
     private void Report(string message)
     {
         Result.Text = message;
+
+        // A refused write is the one case where the human is better off doing it by
+        // hand: show the exact fragment and where it goes.
+        var refused = message.Contains("失败", StringComparison.Ordinal)
+                      || message.Contains("denied", StringComparison.OrdinalIgnoreCase);
+        if (refused)
+        {
+            SnippetBox.Text = ClaudeHook.Snippet;
+            ManualBox.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ManualBox.Visibility = Visibility.Collapsed;
+        }
+
         Refresh();
+    }
+
+    private void OnCopySnippet(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(ClaudeHook.Snippet);
+            Result.Text = "片段已复制，粘贴到 settings.json 的 hooks 里即可。";
+        }
+        catch
+        {
+            Result.Text = "复制失败，请手动选中文本框内容复制。";
+        }
+    }
+
+    private void OnOpenFolder(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var folder = System.IO.Path.GetDirectoryName(ClaudeHook.SettingsPath)!;
+            System.IO.Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = folder,
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+            Result.Text = "打不开目录，路径是：" + ClaudeHook.SettingsPath;
+        }
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();

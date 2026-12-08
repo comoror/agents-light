@@ -38,6 +38,22 @@ internal static class ClaudeHook
         }
     }
 
+    /// <summary>
+    /// The same entry as a paste-ready fragment, for a machine where the app is not
+    /// allowed to write the file itself. Same JSON the installer would have written.
+    /// </summary>
+    public static string Snippet =>
+        "  \"Notification\": [\n" +
+        "    {\n" +
+        "      \"matcher\": \"*\",\n" +
+        "      \"hooks\": [\n" +
+        "        {\n" +
+        "          \"type\": \"command\",\n" +
+        "          \"command\": \"" + Command.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"\n" +
+        "        }\n" +
+        "      ]\n" +
+        "    }\n" +
+        "  ]";
     public static bool IsInstalled()
     {
         var hooks = ReadNotificationHooks(ReadSettings());
