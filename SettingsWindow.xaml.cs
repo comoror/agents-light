@@ -21,6 +21,18 @@ public partial class SettingsWindow : Window
 
     private void Refresh()
     {
+        // A config someone broke by hand reads as "not installed" from here, which
+        // would quietly offer to install into a file that cannot be parsed at all.
+        if (ClaudeHook.SettingsFileIsBroken())
+        {
+            ClaudeState.Text = "配置有误";
+            ClaudeState.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
+            ClaudeDetail.Text = $"{ClaudeHook.SettingsPath} 无法解析。先修好这个文件，否则 Claude Code 也起不来。";
+            ConfigureButton.IsEnabled = false;
+            RemoveButton.IsEnabled = false;
+            return;
+        }
+
         var installed = ClaudeHook.IsInstalled();
 
         ClaudeState.Text = installed ? "已接入" : "未接入";

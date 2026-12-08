@@ -50,6 +50,13 @@ public partial class App : Application
             return;
         }
 
+        if (Environment.GetCommandLineArgs().Any(a => a.Equals("--check-hook", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(ClaudeHook.Describe());
+            Environment.Exit(0);
+            return;
+        }
+
         // The same two actions the settings window offers, for a scripted install.
         var args = Environment.GetCommandLineArgs();
         if (args.Any(a => a.Equals("--install-hook", StringComparison.OrdinalIgnoreCase)))

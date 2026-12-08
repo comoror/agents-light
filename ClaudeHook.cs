@@ -140,6 +140,30 @@ internal static class ClaudeHook
         }
     }
 
+    /// <summary>What the reader sees, for diagnosing a hand-edited file.</summary>
+    public static string Describe()
+    {
+        var root = ReadSettings();
+        var report = new System.Text.StringBuilder();
+        report.AppendLine($"file: {SettingsPath}");
+        report.AppendLine($"exists: {File.Exists(SettingsPath)}");
+        var hooksNode = root["hooks"];
+        report.AppendLine($"hooks: {hooksNode?.GetType().Name ?? "null"}");
+        var notification = hooksNode?["Notification"];
+        report.AppendLine($"Notification: {notification?.GetType().Name ?? "null"}");
+        if (notification is JsonArray list)
+        {
+            report.AppendLine($"entries: {list.Count}");
+            foreach (var entry in list)
+            {
+                var command = entry?["hooks"]?[0]?["command"]?.GetValue<string>() ?? "";
+                report.AppendLine($"  command: {command}");
+                report.AppendLine($"  matches: {(entry is JsonObject obj && ContainsCommand(obj))}");
+            }
+        }
+        report.AppendLine($"installed: {IsInstalled()}");
+        return report.ToString();
+    }
     private static bool ContainsCommand(JsonObject entry)
     {
         if (entry["hooks"] is not JsonArray inner) return false;
@@ -158,12 +182,41 @@ internal static class ClaudeHook
         }
     }
 
+    /// <summary>
+    /// The file as an object, or an empty one when it cannot be read. A settings file
+    /// that someone broke by hand must not take the strip down with it: the worst
+    /// case here is that we offer to install something that is already there.
+    /// </summary>
     private static JsonObject ReadSettings()
     {
-        if (!File.Exists(SettingsPath)) return new JsonObject();
-        var text = File.ReadAllText(SettingsPath);
-        if (string.IsNullOrWhiteSpace(text)) return new JsonObject();
-        return JsonNode.Parse(text) as JsonObject ?? new JsonObject();
+        try
+        {
+            if (!File.Exists(SettingsPath)) return new JsonObject();
+            var text = File.ReadAllText(SettingsPath);
+            if (string.IsNullOrWhiteSpace(text)) return new JsonObject();
+            return JsonNode.Parse(text) as JsonObject ?? new JsonObject();
+        }
+        catch
+        {
+            return new JsonObject();
+        }
+    }
+
+    /// <summary>True when the file exists but does not parse, so the window can say so.</summary>
+    public static bool SettingsFileIsBroken()
+    {
+        try
+        {
+            if (!File.Exists(SettingsPath)) return false;
+            var text = File.ReadAllText(SettingsPath);
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            JsonNode.Parse(text);
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static void Write(JsonObject root)

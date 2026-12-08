@@ -66,7 +66,7 @@
 
         <!-- Only after a refused install: the same entry, to paste by hand. -->
         <StackPanel x:Name="ManualBox" Visibility="Collapsed" Margin="0,10,0,0">
-          <TextBlock Text="或者手动添加：把下面这段放进 settings.json 的 hooks 里，然后保存。"
+          <TextBlock Text="或者手动添加：把下面这段加到 settings.json 的 hooks 对象内部（和 PreToolUse、Stop 并列），注意它前面要有一个逗号。"
                      FontSize="11" Foreground="#9AA4B2" TextWrapping="Wrap"/>
           <TextBox x:Name="SnippetBox" IsReadOnly="True" FontFamily="Consolas" FontSize="11"
                    Background="#12141A" Foreground="#C9D1DC" BorderThickness="0"
