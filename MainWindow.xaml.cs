@@ -1304,7 +1304,10 @@ public partial class MainWindow : Window
                             // intact.
                             var lightMark = new Image
                             {
-                                Margin = new Thickness(1.5),
+                                // No inset: the icon already fills its own square, and
+                                // an inset here would make this mark smaller than the
+                                // tiles the other agents are drawn on.
+                                Margin = new Thickness(0),
                                 Source = light,
                                 Stretch = Stretch.Uniform,
                                 Opacity = acked ? 0.6 : 1.0,

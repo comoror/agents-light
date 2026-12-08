@@ -365,11 +365,24 @@ internal static class AgentIcon
         }
     }
 
-    /// <summary>Invert one channel and stretch it so that low becomes black, high white.</summary>
+    /// <summary>
+    /// Invert one channel, stretch it, then flatten the ends.
+    ///
+    /// The stretch alone leaves the tile varying between about 215 and 245, because the
+    /// original is a dark gradient rather than one colour. At seventeen pixels that
+    /// variation reads as brushed metal, so everything past the knee is made white and
+    /// everything below the other knee black; the slope between them keeps the rounded
+    /// edge anti-aliased instead of jagged.
+    /// </summary>
     private static byte Stretch(byte value, int low, int high)
     {
-        var level = (255 - value - low) * 255.0 / (high - low);
-        return (byte)Math.Clamp(level, 0, 255);
+        var level = Math.Clamp((255 - value - low) * 255.0 / Math.Max(1, high - low), 0, 255);
+
+        const double white = 200;
+        const double black = 55;
+        if (level >= white) return 255;
+        if (level <= black) return 0;
+        return (byte)((level - black) * 255.0 / (white - black));
     }
 
     /// <summary>The luminance at which the given share of the pixels is below it.</summary>
