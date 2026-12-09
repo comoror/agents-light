@@ -1448,7 +1448,10 @@ public partial class MainWindow : Window
         var everConnected = _lastPush != DateTime.MinValue;
         Hint.Text = everConnected ? Strings.Idle : Strings.NoHost;
         Hint.ToolTip = everConnected ? null : Strings.NoHostTip;
-        Hint.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Only when open. In the collapsed rail the capsule is one light wide, so a
+        // sentence there wraps into a single column of characters - which reads as one
+        // stray glyph sitting sideways under the menu.
+        Hint.Visibility = _expanded && shown == 0 ? Visibility.Visible : Visibility.Collapsed;
         // The brand must never change width on its own: a heartbeat-driven dot
         // made the whole capsule pulse every few seconds.
 
