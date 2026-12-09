@@ -59,6 +59,31 @@ public partial class App : Application
             return;
         }
 
+        // Also usable headless: the checkbox in the settings window is the normal way,
+        // but a script or a fresh install has no window to click.
+        var flags = Environment.GetCommandLineArgs();
+        if (flags.Any(a => a.Equals("--autostart-on", StringComparison.OrdinalIgnoreCase)))
+        {
+            var (ok, message) = Autostart.Enable();
+            Console.WriteLine(message);
+            Environment.Exit(ok ? 0 : 1);
+            return;
+        }
+
+        if (flags.Any(a => a.Equals("--autostart-off", StringComparison.OrdinalIgnoreCase)))
+        {
+            var (ok, message) = Autostart.Disable();
+            Console.WriteLine(message);
+            Environment.Exit(ok ? 0 : 1);
+            return;
+        }
+
+        if (flags.Any(a => a.Equals("--autostart-check", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(Autostart.IsEnabled ? "on" : "off");
+            Environment.Exit(0);
+            return;
+        }
         var iconIndex = Array.FindIndex(Environment.GetCommandLineArgs(), a => a.Equals("--icons", StringComparison.OrdinalIgnoreCase));
         if (iconIndex >= 0)
         {
@@ -80,17 +105,16 @@ public partial class App : Application
         }
 
         // The same two actions the settings window offers, for a scripted install.
-        var args = Environment.GetCommandLineArgs();
-        Log.Write("start: " + string.Join(" ", args));
+        Log.Write("start: " + string.Join(" ", flags));
 
-        if (args.Any(a => a.Equals("--install-hook", StringComparison.OrdinalIgnoreCase)))
+        if (flags.Any(a => a.Equals("--install-hook", StringComparison.OrdinalIgnoreCase)))
         {
             Console.WriteLine(AgentHooks.Claude.Install());
             Console.WriteLine(AgentHooks.Codex.Install());
             Environment.Exit(0);
             return;
         }
-        if (args.Any(a => a.Equals("--uninstall-hook", StringComparison.OrdinalIgnoreCase)))
+        if (flags.Any(a => a.Equals("--uninstall-hook", StringComparison.OrdinalIgnoreCase)))
         {
             Console.WriteLine(AgentHooks.Claude.Uninstall());
             Console.WriteLine(AgentHooks.Codex.Uninstall());

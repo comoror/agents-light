@@ -21,6 +21,7 @@ public partial class SettingsWindow : Window
 
         foreach (var hooks in AgentHooks.All) _blocks.Add(Build(hooks));
         LogHint.Text = "日志：" + Log.Path;
+        StartWithWindows.IsChecked = Autostart.IsEnabled;
         DarkTitleBar.Apply(this);
 
         Refresh();
@@ -129,6 +130,22 @@ public partial class SettingsWindow : Window
         };
     }
 
+    /// <summary>
+    /// Turning the checkbox on is what writes the entry; turning it off removes it. The
+    /// box is set from the registry when the window opens, so a change made in Task
+    /// Manager is reflected here rather than silently overwritten.
+    /// </summary>
+    private void OnAutostartChecked(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+
+        var wanted = StartWithWindows.IsChecked == true;
+        if (wanted == Autostart.IsEnabled) return;
+
+        var (ok, message) = wanted ? Autostart.Enable() : Autostart.Disable();
+        Result.Text = message;
+        if (!ok) StartWithWindows.IsChecked = Autostart.IsEnabled;
+    }
     private void Refresh()
     {
         foreach (var block in _blocks) Refresh(block);
