@@ -19,9 +19,9 @@
           <!-- Three separate bars, not one stretched Path: a Path with
                Stretch=Uniform inside a column that grows spread the grip into a
                ladder of stray bars down the capsule. -->
-          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#59FFFFFF" Margin="0,1.5,0,0"/>
-          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#59FFFFFF" Margin="0,1.5,0,0"/>
-          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#59FFFFFF" Margin="0,1.5,0,0"/>
+          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#FFFFFFFF" Margin="0,1.5,0,0"/>
+          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#FFFFFFFF" Margin="0,1.5,0,0"/>
+          <Rectangle Width="11" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="#FFFFFFFF" Margin="0,1.5,0,0"/>
         </StackPanel>
         <!-- Two views instead of one clipped view: the rail is a bare column of
              lights, the panel is the full rows. Swapping between them is exact,
