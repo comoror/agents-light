@@ -51,12 +51,43 @@ internal static class AgentIcon
     {
         try
         {
-            return Candidates(agent).Any(File.Exists);
+            // The desktop package first, then the command line. A CLI installed through
+            // npm or winget puts a shim on PATH and may have no desktop package at all;
+            // judging only by the desktop path would report an installed agent as missing.
+            var command = agent switch
+            {
+                "claude" => "claude",
+                "codex" => "codex",
+                _ => "",
+            };
+
+            return Candidates(agent).Any(File.Exists) || (command.Length > 0 && OnPath(command));
         }
         catch
         {
             return false;
         }
+    }
+
+    /// <summary>True when an executable of this name is reachable through PATH.</summary>
+    private static bool OnPath(string name)
+    {
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                foreach (var extension in new[] { ".exe", ".cmd", ".bat", "" })
+                {
+                    if (File.Exists(Path.Combine(directory.Trim('"'), name + extension))) return true;
+                }
+            }
+            catch
+            {
+                // A malformed PATH entry is not a reason to claim the agent is absent.
+            }
+        }
+        return false;
     }
     private static IEnumerable<string> Candidates(string agent)
     {
