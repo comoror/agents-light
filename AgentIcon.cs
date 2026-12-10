@@ -41,6 +41,23 @@ internal static class AgentIcon
         return null;
     }
 
+    /// <summary>
+    /// Whether the agent itself is on this machine, as opposed to whether its hook is
+    /// configured. Uninstalling Claude Code leaves the settings file - and our entry in
+    /// it - behind, so "hooked" alone would keep claiming a connection that can no
+    /// longer fire.
+    /// </summary>
+    public static bool Installed(string agent)
+    {
+        try
+        {
+            return Candidates(agent).Any(File.Exists);
+        }
+        catch
+        {
+            return false;
+        }
+    }
     private static IEnumerable<string> Candidates(string agent)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

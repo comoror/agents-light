@@ -183,6 +183,23 @@ public partial class SettingsWindow : Window
         }
 
         var installed = block.Hooks.IsInstalled();
+        var present = AgentIcon.Installed(block.Hooks.AgentKey);
+
+        // Configured is not connected: uninstalling the agent leaves its settings file,
+        // and the entry in it, behind. Claiming "已接入" then would promise a light that
+        // nothing is left to trigger.
+        if (installed && !present)
+        {
+            block.State.Text = "已配置（程序未安装）";
+            block.State.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20));
+            block.Detail.Text =
+                $"钩子仍写在 {block.Hooks.SettingsPath} 里，但这台机器上找不到 {block.Hooks.Name} 的程序。"
+                + "没有它，这条钩子不会被任何东西触发；想把配置清干净可以点「移除」。";
+            block.Configure.IsEnabled = false;
+            block.Remove.IsEnabled = true;
+            return;
+        }
+
         block.State.Text = installed ? "已接入" : "未接入";
         block.State.Foreground = new SolidColorBrush(installed
             ? Color.FromRgb(0x32, 0xD7, 0x4B)

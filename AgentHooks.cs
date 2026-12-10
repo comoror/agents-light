@@ -30,6 +30,9 @@ internal sealed class AgentHooks
 
     public string Name { get; }
 
+    /// <summary>The key AgentIcon knows this agent by.</summary>
+    public string AgentKey => Name == "Claude Code" ? "claude" : "codex";
+
     public string Path2 => _path;
 
     public string Event => _event;
@@ -199,7 +202,8 @@ internal sealed class AgentHooks
                 report.AppendLine($"  matches: {(entry is JsonObject obj && ContainsCommand(obj))}");
             }
         }
-        report.AppendLine($"installed: {IsInstalled()}");
+        report.AppendLine($"hook configured: {IsInstalled()}");
+        report.AppendLine($"agent installed: {AgentIcon.Installed(AgentKey)}");
         return report.ToString();
     }
 
